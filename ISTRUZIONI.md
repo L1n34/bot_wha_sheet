@@ -105,6 +105,21 @@ In alto a destra c'è lo stato: In attesa, Pronto, Invio in corso, In pausa, Com
 
 Fa tutto come l'invio normale ma si ferma dopo il primo numero. Usalo sempre la prima volta e dopo ogni aggiornamento.
 
+## Come scrive il messaggio
+
+Nella sezione Messaggi c'e' un menu con due modi:
+
+| Scelta | Cosa fa | Tempo per invio |
+|---|---|---|
+| **Come una persona** | batte il testo una lettera alla volta, con esitazioni casuali | circa 14 secondi |
+| **Incolla tutto insieme** | il messaggio compare in una volta sola, come un copia e incolla | circa 8 secondi |
+
+La prima e' quella predefinita. La seconda fa risparmiare qualche secondo a numero, che su cento
+numeri sono una decina di minuti.
+
+La scelta resta salvata e durante l'invio il menu si blocca: per cambiarla premi Stop, scegli e
+riavvia.
+
 ## Quanto ci mette
 
 Con il ritmo predefinito, circa **43 secondi a numero**. Il tempo comprende la scrittura, l'invio e la pausa prima del numero dopo.

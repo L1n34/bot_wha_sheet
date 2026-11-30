@@ -17,6 +17,7 @@ const DEFAULTS = {
   longBreakEveryMax: 40,
   longBreakMinMin: 1,
   longBreakMaxMin: 2,
+  scrittura: 'umano', // 'umano' = carattere per carattere, 'incolla' = tutto insieme
   typeMinMs: 18,
   typeMaxMs: 50,
 };
@@ -147,7 +148,7 @@ class Bot {
   // ----- stima dei tempi -----
   // durata media di un invio: misurata sugli invii gia' fatti, altrimenti stima iniziale
   avgSendMs() {
-    if (!this.sendTimes.length) return 14000;
+    if (!this.sendTimes.length) return this.cfg.scrittura === 'incolla' ? 8000 : 14000;
     return this.sendTimes.reduce((a, b) => a + b, 0) / this.sendTimes.length;
   }
   // durata media della pausa fra due contatti, calcolata dalle impostazioni
@@ -543,9 +544,27 @@ class Bot {
   }
 
   // scrive come una persona: carattere per carattere, velocità variabile, piccole esitazioni
+  // Imposta come viene scritto il messaggio: 'umano' oppure 'incolla'.
+  setScrittura(v) { this.cfg.scrittura = v === 'incolla' ? 'incolla' : 'umano'; }
+
   async typeLines(lines) {
     const wa = this.wa;
     await this.sleep(rnd(250, 700));
+
+    // Incolla: il testo compare tutto insieme, come un copia e incolla.
+    if (this.cfg.scrittura === 'incolla') {
+      for (let i = 0; i < lines.length; i++) {
+        if (i > 0) {
+          await wa.keyboard.press('Shift+Enter');
+          await this.sleep(rnd(120, 300));
+        }
+        await wa.keyboard.insertText(lines[i]);
+        await this.sleep(rnd(80, 200));
+      }
+      await this.sleep(rnd(250, 600));
+      return;
+    }
+
     for (let i = 0; i < lines.length; i++) {
       if (i > 0) {
         await wa.keyboard.press('Shift+Enter');

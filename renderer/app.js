@@ -11,6 +11,7 @@ const els = {
   barFill: $('barFill'), barText: $('barText'), rangeText: $('rangeText'),
   nowText: $('nowText'), countdown: $('countdown'),
   pausaSlider: $('pausaSlider'), pausaHint: $('pausaHint'),
+  scritturaSel: $('scritturaSel'), scritturaHint: $('scritturaHint'),
   updBox: $('updBox'), updTesto: $('updTesto'), updNote: $('updNote'), updDopo: $('updDopo'), updVai: $('updVai'), etaText: $('etaText'), endText: $('endText'),
   startBtn: $('startBtn'), testBtn: $('testBtn'), pauseBtn: $('pauseBtn'), stopBtn: $('stopBtn'),
   log: $('log'), clearLog: $('clearLog'), dataBtn: $('dataBtn'), statePill: $('statePill'),
@@ -83,6 +84,7 @@ function scheduleSave() {
       sheetUrl: els.sheetUrl.value.trim(),
       browserPath: currentBrowserPath(),
       pausa: Number(els.pausaSlider.value),
+      scrittura: els.scritturaSel.value,
       messages: messageValues(),
     });
   }, 400);
@@ -201,6 +203,13 @@ function renderPausa() {
 }
 els.pausaSlider.addEventListener('input', () => { renderPausa(); scheduleSave(); });
 
+function renderScrittura() {
+  els.scritturaHint.textContent = els.scritturaSel.value === 'incolla'
+    ? 'Il messaggio compare tutto in una volta: circa 8 secondi a invio invece di 14.'
+    : 'Il messaggio viene battuto una lettera alla volta, con qualche esitazione.';
+}
+els.scritturaSel.addEventListener('change', () => { renderScrittura(); scheduleSave(); });
+
 // finestrella della nuova versione
 let urlAggiornamento = '';
 window.api.onAggiornamento(({ versione, url, note, attuale }) => {
@@ -247,6 +256,7 @@ function refresh() {
   els.msgList.querySelectorAll('textarea, .rm').forEach((e) => { e.disabled = active; });
   els.addMsg.disabled = active;
   els.pausaSlider.disabled = active;
+  els.scritturaSel.disabled = active;
 }
 
 // ---------- azioni ----------
@@ -261,7 +271,7 @@ els.openBtn.addEventListener('click', async () => {
 });
 
 async function start(test) {
-  const r = await window.api.start({ messages: messageValues(), pausa: Number(els.pausaSlider.value), test });
+  const r = await window.api.start({ messages: messageValues(), pausa: Number(els.pausaSlider.value), scrittura: els.scritturaSel.value, test });
   if (!r.ok) sysLog('error', r.error);
 }
 els.startBtn.addEventListener('click', () => start(false));
@@ -281,6 +291,8 @@ window.api.onStatus((s) => { status = s; refresh(); });
   els.sheetUrl.value = init.settings.sheetUrl;
   els.pausaSlider.value = init.settings.pausa || 25;
   renderPausa();
+  els.scritturaSel.value = init.settings.scrittura || 'umano';
+  renderScrittura();
   fillBrowsers(init.settings.browserPath);
   renderMessages(init.settings.messages);
   renderStats();

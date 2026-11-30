@@ -28,10 +28,11 @@ function loadSettings() {
       sheetUrl: s.sheetUrl || '',
       browserPath: s.browserPath || '',
       pausa: Number(s.pausa) > 0 ? Number(s.pausa) : 25,
+      scrittura: s.scrittura === 'incolla' ? 'incolla' : 'umano',
       messages: Array.isArray(s.messages) && s.messages.length ? s.messages.slice(0, 9) : [''],
     };
   } catch {
-    return { sheetUrl: '', browserPath: '', pausa: 25, messages: [''] };
+    return { sheetUrl: '', browserPath: '', pausa: 25, scrittura: 'umano', messages: [''] };
   }
 }
 function saveSettings(s) {
@@ -228,7 +229,7 @@ ipcMain.handle('browser:open', async (_e, { sheetUrl, browserPath }) => {
   return { ok: true };
 });
 
-ipcMain.handle('run:start', async (_e, { messages, pausa, test }) => {
+ipcMain.handle('run:start', async (_e, { messages, scrittura, pausa, test }) => {
   if (!bot) return { ok: false, error: 'Apri prima il browser.' };
   if (busy) return { ok: false, error: 'Operazione già in corso.' };
   const msgs = (messages || []).map((m) => String(m)).filter((m) => m.trim());
@@ -237,6 +238,7 @@ ipcMain.handle('run:start', async (_e, { messages, pausa, test }) => {
   busy = true;
   bot.clearStop();
   bot.setPausa(pausa);
+  bot.setScrittura(scrittura);
   try {
     const st = await bot.status();
     if (!st.wa || !st.sheet) { busy = false; return { ok: false, error: 'WhatsApp Web e il foglio devono essere pronti (accesso effettuato).' }; }

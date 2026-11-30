@@ -53,6 +53,13 @@
     <section class="card grow">
       <h2><span class="step">2</span> Messaggi</h2>
       <p class="hint">Se ne scrivi pi&ugrave; di uno, vengono alternati in ordine: 1, 2, 3, 1, 2&hellip;</p>
+      <label class="lbl" for="scritturaSel">Come scrive il messaggio</label>
+      <select id="scritturaSel">
+        <option value="umano">Come una persona, carattere per carattere</option>
+        <option value="incolla">Incolla tutto insieme, piu&#39; veloce</option>
+      </select>
+      <p class="hint" id="scritturaHint">&mdash;</p>
+
       <div id="msgList"></div>
       <button id="addMsg" class="btn ghost" type="button">+ Aggiungi messaggio</button>
     </section>
