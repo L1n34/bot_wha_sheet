@@ -21,6 +21,9 @@ const DEFAULTS = {
   typeMaxMs: 50,
 };
 
+// Su Mac le scorciatoie usano Cmd (Meta), su Windows Ctrl.
+const MOD = process.platform === 'darwin' ? 'Meta' : 'Control';
+
 const rnd = (a, b) => a + Math.random() * (b - a);
 const rawSleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -249,7 +252,7 @@ class Bot {
     for (let tentativo = 0; tentativo < 2; tentativo++) {
       await nameBox.click({ timeout: 10000 });
       await this.sleep(150);
-      await this.sheet.keyboard.press('Control+A');
+      await this.sheet.keyboard.press(`${MOD}+a`);
       await this.sheet.keyboard.type(ref);
       await this.sheet.keyboard.press('Enter');
       await this.sleep(500);
@@ -272,7 +275,7 @@ class Bot {
   async copySelectionAsMatrix() {
     try {
       await this.sheet.bringToFront();
-      await this.sheet.keyboard.press('Control+C');
+      await this.sheet.keyboard.press(`${MOD}+c`);
       await this.sleep(700);
       const html = await this.sheet.evaluate(async () => {
         const items = await navigator.clipboard.read();
@@ -391,10 +394,10 @@ class Bot {
   async paintGreenByFormat(ref) {
     if (!this.greenSourceRef || this.greenSourceRef === ref) return false;
     await this.gotoCell(this.greenSourceRef);
-    await this.sheet.keyboard.press('Control+c');
+    await this.sheet.keyboard.press(`${MOD}+c`);
     await this.sleep(500);
     await this.gotoCell(ref);
-    await this.sheet.keyboard.press('Control+Alt+v');
+    await this.sheet.keyboard.press(`${MOD}+Alt+v`);
     await this.sleep(800);
     await this.sheet.keyboard.press('Escape').catch(() => {});
     return true;
@@ -662,7 +665,7 @@ class Bot {
       const c = this.wa.locator('footer [contenteditable="true"]').first();
       if (await c.isVisible({ timeout: 500 }).catch(() => false)) {
         await c.click({ timeout: 2000 }).catch(() => {});
-        await this.wa.keyboard.press('Control+A');
+        await this.wa.keyboard.press(`${MOD}+a`);
         await this.wa.keyboard.press('Delete');
       }
       await this.wa.keyboard.press('Escape');

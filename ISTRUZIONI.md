@@ -8,7 +8,7 @@ Legge i numeri di telefono che selezioni in un Google Sheet, scrive a ciascuno s
 
 ## Cosa serve
 
-- Windows 10 o 11 a 64 bit, con connessione internet
+- Windows 10 o 11 a 64 bit, oppure un Mac con chip Apple o Intel, con connessione internet
 - Un account Google con accesso al foglio
 - Il telefono con WhatsApp, serve solo per il QR la prima volta
 - Un browser tra Chrome, Edge, Opera, Vivaldi o Brave. Edge è già in Windows. **Firefox non è supportato.**
@@ -34,6 +34,44 @@ Non serve scaricare il codice (`Source code.zip`): basta il file `.exe`.
 Nessuna. È un unico file: doppio clic su `WhatsApp-Bot-v9.exe`. Le versioni precedenti si possono cancellare.
 
 Se compare «Windows ha protetto il PC», clicca **Ulteriori informazioni** e poi **Esegui comunque**. Succede perché il file non è firmato.
+
+## Su Mac
+
+Il programma c'è anche per Mac, in due versioni: scegli quella giusta per il tuo computer.
+
+Per sapere quale ti serve: menu Apple in alto a sinistra → **Informazioni su questo Mac**.
+
+| Cosa leggi | File da scaricare |
+|---|---|
+| Chip Apple M1, M2, M3, M4 | `WhatsApp-Bot-mac-arm64.zip` |
+| Processore Intel | `WhatsApp-Bot-mac-x64.zip` |
+
+### Installazione
+
+1. Scarica lo zip dalla pagina Releases e aprilo con un doppio clic: compare **WhatsApp Bot.app**.
+2. Trascinalo nella cartella **Applicazioni**.
+3. Apri **Terminale** (Launchpad → Altro → Terminale) e incolla questi due comandi, uno alla volta, premendo Invio dopo ciascuno:
+
+```bash
+codesign --force --deep --sign - "/Applications/WhatsApp Bot.app"
+xattr -dr com.apple.quarantine "/Applications/WhatsApp Bot.app"
+```
+
+4. Ora apri il programma normalmente dalla cartella Applicazioni.
+
+### Perché servono quei comandi
+
+Il programma non è firmato con un account sviluppatore Apple, che è a pagamento. Sui Mac con chip Apple un'app non firmata non parte affatto, e su tutti i Mac il sistema blocca comunque i programmi scaricati da internet.
+
+Il primo comando applica una firma locale al programma, fatta sul tuo Mac con lo strumento di Apple. Il secondo toglie l'etichetta "scaricato da internet". Vanno dati una volta sola: dopo, il programma si apre come qualsiasi altro.
+
+Se il Terminale risponde che manca `codesign`, accetta la proposta di installare gli strumenti da riga di comando e poi ridai il comando.
+
+### Differenze rispetto a Windows
+
+- Il browser deve stare nella cartella **Applicazioni**: il programma cerca lì Chrome, Edge, Brave, Vivaldi, Opera e Chromium.
+- Le scorciatoie usate nel foglio sono quelle del Mac, con Cmd al posto di Ctrl: il programma se ne accorge da solo.
+- La cartella dati è `~/Libreria/Application Support/WhatsApp Bot`, e il pulsante «Cartella dati» la apre comunque.
 
 ## La finestra
 

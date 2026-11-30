@@ -44,6 +44,20 @@
     "portable": {
       "artifactName": "WhatsApp-Bot.exe"
     },
-    "compression": "maximum"
+    "compression": "maximum",
+    "mac": {
+      "target": [
+        {
+          "target": "zip",
+          "arch": [
+            "arm64",
+            "x64"
+          ]
+        }
+      ],
+      "category": "public.app-category.utilities",
+      "identity": null,
+      "artifactName": "WhatsApp-Bot-mac-${arch}.zip"
+    }
   }
 }

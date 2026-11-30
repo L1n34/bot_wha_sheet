@@ -44,6 +44,27 @@ function send(channel, payload) {
 }
 
 function findBrowsers() {
+  if (process.platform === 'darwin') {
+    // Su Mac il programma vero sta dentro il pacchetto .app
+    const mac = (app, bin) => `/Applications/${app}.app/Contents/MacOS/${bin}`;
+    const home = process.env.HOME || '';
+    const candidates = [
+      ['Google Chrome', mac('Google Chrome', 'Google Chrome')],
+      ['Google Chrome', home + mac('Google Chrome', 'Google Chrome')],
+      ['Microsoft Edge', mac('Microsoft Edge', 'Microsoft Edge')],
+      ['Brave', mac('Brave Browser', 'Brave Browser')],
+      ['Vivaldi', mac('Vivaldi', 'Vivaldi')],
+      ['Opera', mac('Opera', 'Opera')],
+      ['Opera GX', mac('Opera GX', 'Opera')],
+      ['Chromium', mac('Chromium', 'Chromium')],
+    ];
+    const seen = new Set();
+    const out = [];
+    for (const [name, p] of candidates) {
+      if (!seen.has(name) && fs.existsSync(p)) { seen.add(name); out.push({ name, path: p }); }
+    }
+    return out;
+  }
   const L = process.env.LOCALAPPDATA || '';
   const P = process.env['ProgramFiles'] || 'C:\\Program Files';
   const P86 = process.env['ProgramFiles(x86)'] || 'C:\\Program Files (x86)';
