@@ -1,6 +1,6 @@
 # WhatsApp Bot — versione con Google Sheet
 
-File: **`WhatsApp-Bot-v9.exe`**
+File: **`WhatsApp-Bot.exe`**
 
 ## Cosa fa
 
@@ -24,14 +24,14 @@ Il programma si scarica dalla pagina GitHub del progetto:
 1. Apri il link qui sopra.
 2. Nella colonna di destra clicca **Releases**, oppure aggiungi `/releases` all'indirizzo.
 3. Apri la release più recente, quella in cima con l'etichetta **Latest**.
-4. In fondo, sotto **Assets**, clicca il file `WhatsApp-Bot-v9.exe` per scaricarlo.
+4. In fondo, sotto **Assets**, clicca il file `WhatsApp-Bot.exe` per scaricarlo.
 5. Il browser potrebbe avvisare che il file può essere pericoloso: scegli **Mantieni** o **Conserva comunque**. Succede perché il file non è firmato, non perché ci sia qualcosa che non va.
 
 Non serve scaricare il codice (`Source code.zip`): basta il file `.exe`.
 
 ## Installazione
 
-Nessuna. È un unico file: doppio clic su `WhatsApp-Bot-v9.exe`. Le versioni precedenti si possono cancellare.
+Nessuna. È un unico file: doppio clic su `WhatsApp-Bot.exe` e parte.
 
 Se compare «Windows ha protetto il PC», clicca **Ulteriori informazioni** e poi **Esegui comunque**. Succede perché il file non è firmato.
 
@@ -89,7 +89,7 @@ In alto a destra c'è lo stato: In attesa, Pronto, Invio in corso, In pausa, Com
 
 ## Primo avvio
 
-1. Apri `WhatsApp-Bot-v9.exe`.
+1. Apri `WhatsApp-Bot.exe`.
 2. Incolla il link del Google Sheet.
 3. Scegli il browser. Di solito «Automatico» va bene; se il tuo non compare, premi «Scegli…» e indica il suo file `.exe`.
 4. Scrivi il messaggio, o più messaggi. Puoi andare a capo e usare emoji. Il testo si salva da solo.
