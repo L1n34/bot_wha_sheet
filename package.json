@@ -1,0 +1,49 @@
+{
+  "name": "whatsapp-bot",
+  "productName": "WhatsApp Bot",
+  "version": "1.1.0",
+  "description": "Invio messaggi WhatsApp ai numeri di un Google Sheet",
+  "author": "WhatsApp Bot",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder --win portable --x64"
+  },
+  "dependencies": {
+    "playwright-core": "1.65.1"
+  },
+  "devDependencies": {
+    "electron": "45.5.0",
+    "electron-builder": "26.18.0"
+  },
+  "build": {
+    "appId": "it.whatsappbot.hud",
+    "productName": "WhatsApp Bot",
+    "directories": {
+      "output": "dist"
+    },
+    "files": [
+      "main.js",
+      "preload.js",
+      "bot-core.js",
+      "renderer/**/*",
+      "package.json"
+    ],
+    "asar": true,
+    "win": {
+      "target": [
+        {
+          "target": "portable",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "signAndEditExecutable": false
+    },
+    "portable": {
+      "artifactName": "WhatsApp-Bot.exe"
+    },
+    "compression": "maximum"
+  }
+}

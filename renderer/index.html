@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'">
+  <title>WhatsApp Bot</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header class="top">
+    <div class="brand">
+      <span class="logo">&#9993;</span>
+      <div>
+        <h1>WhatsApp Bot</h1>
+        <p>Invio da Google Sheet</p>
+      </div>
+    </div>
+    <div id="statePill" class="pill pill-idle">In attesa</div>
+  </header>
+
+  <main class="grid">
+    <div class="col">
+    <!-- COLONNA SINISTRA: preparazione + messaggi -->
+    <section class="card">
+      <h2><span class="step">1</span> Preparazione</h2>
+
+      <label class="lbl" for="sheetUrl">Link del Google Sheet</label>
+      <input id="sheetUrl" type="text" placeholder="https://docs.google.com/spreadsheets/d/..." spellcheck="false">
+
+      <label class="lbl" for="browserSel">Browser</label>
+      <div class="row">
+        <select id="browserSel"></select>
+        <button id="pickBtn" class="btn ghost" type="button">Scegli&hellip;</button>
+      </div>
+
+      <button id="openBtn" class="btn primary wide" type="button">Apri browser</button>
+
+      <div class="chips">
+        <div class="chip" id="chipBrowser"><i></i>Browser</div>
+        <div class="chip" id="chipWa"><i></i>WhatsApp Web</div>
+        <div class="chip" id="chipSheet"><i></i>Google Sheet</div>
+      </div>
+      <p class="hint" id="prepHint">
+        Nel browser che si apre accedi a Google e scansiona il QR di WhatsApp Web (solo la prima volta).
+        Poi, nel foglio, apri la <b>pagina</b> giusta e <b>seleziona i numeri</b> da contattare.
+      </p>
+
+    </section>
+
+    <section class="card grow">
+      <h2><span class="step">2</span> Messaggi</h2>
+      <p class="hint">Se ne scrivi pi&ugrave; di uno, vengono alternati in ordine: 1, 2, 3, 1, 2&hellip;</p>
+      <div id="msgList"></div>
+      <button id="addMsg" class="btn ghost" type="button">+ Aggiungi messaggio</button>
+    </section>
+    </div>
+
+    <div class="col">
+    <!-- COLONNA DESTRA: invio + registro -->
+    <section class="card">
+      <h2><span class="step">3</span> Invio</h2>
+
+      <div class="counters">
+        <div class="ctr"><span id="cTotal">0</span><label>Da inviare</label></div>
+        <div class="ctr ok"><span id="cSent">0</span><label>Inviati</label></div>
+        <div class="ctr err"><span id="cErr">0</span><label>Errori</label></div>
+        <div class="ctr dim"><span id="cGreen">0</span><label>Gi&agrave; verdi</label></div>
+        <div class="ctr dim"><span id="cDone">0</span><label>Gi&agrave; fatti</label></div>
+      </div>
+
+      <div class="bar"><div id="barFill"></div></div>
+      <div class="barlbl"><span id="barText">0 / 0</span><span id="rangeText"></span></div>
+      <div class="barlbl"><span id="etaText">Tempo stimato: &mdash;</span><span id="endText"></span></div>
+
+      <div class="now">
+        <div>
+          <label>In corso</label>
+          <div id="nowText" class="big">&mdash;</div>
+        </div>
+        <div class="right">
+          <label>Prossimo invio tra</label>
+          <div id="countdown" class="big mono">&mdash;</div>
+        </div>
+      </div>
+
+      <label class="lbl" for="pausaSlider">Ritmo di invio</label>
+      <input id="pausaSlider" class="slider" type="range" min="5" max="180" step="1" value="25">
+      <p class="hint" id="pausaHint">&mdash;</p>
+
+      <div class="actions">
+        <button id="startBtn" class="btn primary" type="button" disabled>Avvia invio</button>
+        <button id="testBtn" class="btn ghost" type="button" disabled>Prova con 1</button>
+        <button id="pauseBtn" class="btn warn" type="button" disabled>Pausa</button>
+        <button id="stopBtn" class="btn danger" type="button" disabled>Stop</button>
+      </div>
+      <p class="hint">Non usare mouse e tastiera nel browser mentre il bot lavora. &laquo;Pausa&raquo; si ferma dopo il messaggio in corso.</p>
+    </section>
+
+    <section class="card logcard grow">
+      <div class="loghead">
+        <h2>Registro</h2>
+        <div>
+          <button id="clearLog" class="btn tiny ghost" type="button">Pulisci</button>
+          <button id="dataBtn" class="btn tiny ghost" type="button">Cartella dati</button>
+        </div>
+      </div>
+      <div id="log" class="log"></div>
+    </section>
+    </div>
+  </main>
+
+  <script src="app.js"></script>
+  <div id="updBox" class="modale" hidden>
+    <div class="modale-card">
+      <h3>&Egrave; disponibile una nuova versione</h3>
+      <p id="updTesto">&mdash;</p>
+      <pre id="updNote" hidden></pre>
+      <div class="modale-azioni">
+        <button id="updDopo" class="btn ghost" type="button">Pi&ugrave; tardi</button>
+        <button id="updVai" class="btn primary" type="button">Vai al download</button>
+      </div>
+    </div>
+  </div>
+</body>
+</html>

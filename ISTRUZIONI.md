@@ -1,0 +1,194 @@
+# WhatsApp Bot — versione con Google Sheet
+
+File: **`WhatsApp-Bot-v9.exe`**
+
+## Cosa fa
+
+Legge i numeri di telefono che selezioni in un Google Sheet, scrive a ciascuno su WhatsApp Web e, quando il messaggio è partito, colora di verde la cella. Le celle già verdi vengono saltate, quindi puoi rilanciare il bot senza mandare doppioni.
+
+## Cosa serve
+
+- Windows 10 o 11 a 64 bit, con connessione internet
+- Un account Google con accesso al foglio
+- Il telefono con WhatsApp, serve solo per il QR la prima volta
+- Un browser tra Chrome, Edge, Opera, Vivaldi o Brave. Edge è già in Windows. **Firefox non è supportato.**
+
+Il foglio può essere un foglio Google normale oppure un file `.xlsx` aperto dentro Google Sheets: funzionano entrambi.
+
+## Scaricare il programma
+
+Il programma si scarica dalla pagina GitHub del progetto:
+
+**https://github.com/L1n34/bot_wha_sheet**
+
+1. Apri il link qui sopra.
+2. Nella colonna di destra clicca **Releases**, oppure aggiungi `/releases` all'indirizzo.
+3. Apri la release più recente, quella in cima con l'etichetta **Latest**.
+4. In fondo, sotto **Assets**, clicca il file `WhatsApp-Bot-v9.exe` per scaricarlo.
+5. Il browser potrebbe avvisare che il file può essere pericoloso: scegli **Mantieni** o **Conserva comunque**. Succede perché il file non è firmato, non perché ci sia qualcosa che non va.
+
+Non serve scaricare il codice (`Source code.zip`): basta il file `.exe`.
+
+## Installazione
+
+Nessuna. È un unico file: doppio clic su `WhatsApp-Bot-v9.exe`. Le versioni precedenti si possono cancellare.
+
+Se compare «Windows ha protetto il PC», clicca **Ulteriori informazioni** e poi **Esegui comunque**. Succede perché il file non è firmato.
+
+## La finestra
+
+**Colonna sinistra**
+
+1. **Preparazione** — link del foglio, scelta del browser, pulsante «Apri browser» e tre indicatori (Browser, WhatsApp Web, Google Sheet) che diventano verdi quando sono pronti.
+2. **Messaggi** — da 1 a 9 messaggi. Se ne scrivi più di uno vengono alternati in ordine: 1, 2, 3, 1, 2, 3…
+
+**Colonna destra**
+
+3. **Invio** — contatori, barra di avanzamento, tempo stimato e ora di fine prevista, numero in corso, conto alla rovescia della prossima pausa, lo slider del ritmo, e i pulsanti Avvia, Prova con 1, Pausa/Riprendi, Stop.
+4. **Registro** — tutto quello che fa il bot, con l'orario. Righe rosse: errori. Righe gialle: avvisi.
+
+In alto a destra c'è lo stato: In attesa, Pronto, Invio in corso, In pausa, Completato, Fermato.
+
+## Primo avvio
+
+1. Apri `WhatsApp-Bot-v9.exe`.
+2. Incolla il link del Google Sheet.
+3. Scegli il browser. Di solito «Automatico» va bene; se il tuo non compare, premi «Scegli…» e indica il suo file `.exe`.
+4. Scrivi il messaggio, o più messaggi. Puoi andare a capo e usare emoji. Il testo si salva da solo.
+5. Premi **Apri browser**. Si apre il browser con due schede, WhatsApp Web e il foglio.
+   - Accedi al tuo account Google se richiesto.
+   - Scansiona il QR di WhatsApp Web dal telefono: *WhatsApp → Dispositivi collegati → Collega un dispositivo*.
+   - Quando i tre indicatori sono verdi sei pronto.
+6. Nel foglio apri la **pagina** giusta, la scheda in basso, e **seleziona** con il mouse le celle con i numeri. Un'area continua, per esempio `A6:A140`, anche su più colonne.
+7. Torna alla finestra del bot e premi **Prova con 1**.
+8. Se quella cella diventa verde, premi **Avvia invio**.
+
+## Prova con 1
+
+Fa tutto come l'invio normale ma si ferma dopo il primo numero. Usalo sempre la prima volta e dopo ogni aggiornamento.
+
+## Quanto ci mette
+
+Con il ritmo predefinito, circa **43 secondi a numero**. Il tempo comprende la scrittura, l'invio e la pausa prima del numero dopo.
+
+Il ritmo si regola con lo slider **Ritmo di invio**, nella sezione Invio sopra i pulsanti. Lo slider imposta la pausa media tra un numero e l'altro, da 5 a 180 secondi, e sotto compare subito la stima aggiornata:
+
+| Slider | Tempo a numero | 50 numeri |
+|---|---|---|
+| 5 s | 20 s | 17 minuti |
+| 15 s | 32 s | 27 minuti |
+| **25 s** (predefinito) | **43 s** | **36 minuti** |
+| 40 s | 61 s | 51 minuti |
+| 60 s | 85 s | 1 ora e 11 minuti |
+| 120 s | 155 s | 2 ore e 9 minuti |
+| 180 s | 226 s | 3 ore e 8 minuti |
+
+Lo slider regola insieme la pausa base, le pause extra casuali e quelle lunghe. La scrittura resta carattere per carattere con le sue esitazioni, quindi anche al minimo il messaggio non compare di colpo.
+
+Il valore resta salvato per la volta dopo e durante l'invio lo slider si blocca: per cambiarlo premi Stop, spostalo e riavvia.
+
+Sotto la barra di avanzamento trovi «Tempo stimato» e «Fine prevista». La stima parte dallo slider e si corregge da sola con i tempi reali dopo i primi invii, quindi all'inizio può ballare un po'.
+
+## Durante l'invio
+
+- **Non usare mouse e tastiera nel browser**: lo sta usando il bot.
+- Il bot scrive come una persona, carattere per carattere e con qualche esitazione, poi aspetta un tempo casuale prima del numero successivo, con ogni tanto una pausa più lunga.
+- **Pausa** ferma il bot dopo il messaggio in corso; «Riprendi» lo fa ripartire. La pausa vale tra un numero e l'altro, non a metà di un messaggio già in scrittura.
+- **Stop** ferma l'invio. Quelli già inviati restano segnati. Dopo lo Stop puoi premere di nuovo «Avvia invio» senza chiudere il programma: il bot rimette da solo la selezione nel foglio e riparte dai numeri che mancano.
+- Puoi lasciare la finestra del bot in secondo piano.
+
+## Più messaggi a rotazione
+
+Se scrivi più messaggi, il bot li alterna seguendo l'ordine dei numeri nella selezione: al primo numero il messaggio 1, al secondo il 2, e così via. La rotazione va avanti anche se un invio fallisce.
+
+## Avvii successivi
+
+- Link, browser e messaggi restano salvati.
+- Premi «Apri browser»: il profilo del browser è salvato, quindi di solito Google e WhatsApp Web sono già collegati e il QR non serve.
+- Nel foglio scegli di nuovo pagina e numeri, poi «Avvia invio».
+- Le celle verdi vengono saltate.
+- Chiudendo il bot il browser resta aperto.
+
+## Come si riconosce un invio riuscito
+
+- **Cella verde** = messaggio inviato.
+- Il bot considera inviato un messaggio quando la casella di scrittura di WhatsApp si svuota, cioè quando il testo è davvero partito.
+- **Cella non colorata** dopo l'esecuzione = non inviato. Il motivo è nel Registro e in `errori.log`.
+
+## Il colore della cella
+
+Il bot usa lo stesso verde che hai già nel foglio: legge il colore di una delle celle già verdi della selezione e cerca quella tinta nella tavolozza del secchiello.
+
+Conviene quindi che nella selezione ci sia **almeno una cella già colorata a mano**, che serve da riferimento. Se non ce n'è nessuna, usa un verde chiaro standard.
+
+Se il secchiello non si trova, il bot prova a copiare il formato da una cella già verde con `Ctrl+C` e poi `Ctrl+Alt+V`, che incolla solo il formato.
+
+## Formato dei numeri
+
+I numeri **devono avere il prefisso internazionale**. Sono accettate due forme:
+
+| Scrittura | Esito |
+|---|---|
+| `+39 333 123 4567` | valido |
+| `0039 333 1234567` | valido |
+| `+1 727 286 9242` | valido (altro Paese) |
+| `333 123 4567` | **errore**: manca il prefisso |
+| `3331234567` | **errore**: manca il prefisso |
+| `393331234567` | **errore**: manca il `+` o lo `00` |
+
+Spazi, punti, trattini e parentesi non danno problemi: contano solo le cifre e il prefisso.
+
+Il bot **non aggiunge più il +39 da solo**. Un numero senza prefisso viene scartato, scritto in rosso nel Registro con il motivo e registrato in `errori.log`. Non viene inviato nulla a quel numero.
+
+## Aggiornamenti
+
+All'avvio il programma controlla da solo se su GitHub c'è una versione più recente di quella che hai.
+
+Se c'è, compare una finestrella con la tua versione, quella nuova e le note della release, e due pulsanti:
+
+- **Più tardi** chiude l'avviso e non cambia niente.
+- **Vai al download** apre nel browser la pagina della release, da cui scarichi il nuovo file `.exe` come descritto sopra.
+
+Il nuovo file sostituisce il vecchio: basta cancellare quello di prima. Impostazioni, messaggi e numeri già inviati restano, perché stanno nella cartella dati e non dentro il programma.
+
+Se non c'è connessione, o GitHub non risponde, non succede nulla e non compare nessun errore.
+
+## Dove sono i dati del programma
+
+Il pulsante **Cartella dati**, in alto a destra del riquadro Registro accanto a «Pulisci», apre:
+
+```
+C:\Users\TUONOME\AppData\Roaming\WhatsApp Bot
+```
+
+| File | Contenuto |
+|---|---|
+| `settings.json` | link, browser e messaggi salvati |
+| `fatti.json` | numeri già inviati, evita i doppioni |
+| `errori.log` | problemi avvenuti durante l'invio |
+| `diagnostica.txt` | scritto solo se il bot non trova il secchiello del colore |
+| `profilo-browser` | sessione del browser, accessi a Google e WhatsApp |
+
+Per ripartire da zero: chiudi il programma, cancella `fatti.json` e togli il verde dalle celle.
+
+## Se qualcosa non va
+
+Per qualsiasi problema, scrivimi su Telegram: **https://t.me/L1n34**
+
+| Messaggio | Cosa fare |
+|---|---|
+| Il link deve essere un Google Sheet | Incolla l'indirizzo completo, inizia con `https://docs.google.com/spreadsheets/` |
+| Non riesco a collegarmi al browser | Chiudi tutte le finestre di quel browser e premi di nuovo «Apri browser» |
+| Un indicatore resta spento | Browser: non collegato. WhatsApp Web: manca il QR o la scheda non è aperta. Google Sheet: manca l'accesso a Google o la scheda non è aperta |
+| Selezione non riconosciuta | Seleziona un'area di celle, non righe o colonne intere |
+| Nessun numero da inviare nella selezione | Celle vuote, già verdi o già inviate |
+| manca il prefisso internazionale | Il numero nel foglio va scritto `+39 …` oppure `0039 …` |
+| chat non aperta | Il numero non risulta su WhatsApp. Controlla la cella indicata |
+| il messaggio non risulta inviato: la casella è ancora piena | WhatsApp non ha accettato l'invio, di solito per lentezza o per un avviso a schermo. Guarda la scheda di WhatsApp Web e chiudi eventuali finestre |
+| il testo non è finito nella casella del messaggio | Succede se hai usato mouse o tastiera mentre il bot lavorava |
+| non riesco a spostarmi sulla cella X nel foglio | La scheda del foglio ha perso il fuoco. Lascia stare il browser mentre lavora |
+| non trovo il secchiello del colore | Il foglio potrebbe essere in sola lettura, oppure la barra è cambiata. Il bot salva l'elenco dei pulsanti in `diagnostica.txt`: mandamelo su Telegram |
+| Lettura colori non disponibile | Il bot non riesce a leggere i colori e evita i doppioni solo con `fatti.json`, quindi non riconosce le celle colorate a mano |
+| Messaggio inviato ma cella non verde | Il numero è comunque in `fatti.json` e non viene rimandato. Colora la cella a mano |
+
+Se il bot si ferma su qualcosa di non previsto, copia la riga rossa del Registro e mandamela su Telegram.
