@@ -59,5 +59,9 @@
       "identity": null,
       "artifactName": "WhatsApp-Bot-mac-${arch}.zip"
     }
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/L1n34/bot_wha_sheet.git"
   }
 }
