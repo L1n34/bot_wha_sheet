@@ -146,3 +146,17 @@ textarea { resize: vertical; min-height: 74px; }
 .modale-card p { margin: 0 0 12px; color: #aeb4bf; font-size: 13px; line-height: 1.6; }
 .modale-card pre { margin: 0 0 14px; max-height: 160px; overflow: auto; background: #0f1115; border: 1px solid #262a33; border-radius: 8px; padding: 10px; font: 12px/1.5 Consolas, monospace; color: #9aa1ac; white-space: pre-wrap; }
 .modale-azioni { display: flex; gap: 10px; justify-content: flex-end; }
+
+/* tasto aiuto in alto a destra */
+.top-dx { display: flex; align-items: center; gap: 10px; }
+.aiuto {
+  width: 30px; height: 30px; flex: none;
+  border-radius: 50%; border: 1px solid #2f3540;
+  background: #1b1f27; color: #cfd5de;
+  font: 700 15px/1 system-ui, sans-serif; cursor: pointer;
+}
+.aiuto:hover { background: #25d366; border-color: #25d366; color: #07130b; }
+.modale-card .contatto {
+  font: 600 15px/1.4 Consolas, "Cascadia Mono", monospace;
+  color: #25d366; margin: 0 0 14px;
+}

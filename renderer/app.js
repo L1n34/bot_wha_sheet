@@ -211,6 +211,12 @@ window.api.onAggiornamento(({ versione, url, note, attuale }) => {
   sysLog('info', `Nuova versione disponibile: ${versione}`);
 });
 els.updDopo.addEventListener('click', () => { els.updBox.hidden = true; });
+
+// finestrella aiuto e contatti
+$('helpBtn').addEventListener('click', () => { $('helpBox').hidden = false; });
+$('helpChiudi').addEventListener('click', () => { $('helpBox').hidden = true; });
+$('helpVai').addEventListener('click', () => { window.api.apriLink('https://t.me/L1n34'); $('helpBox').hidden = true; });
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape') { $('helpBox').hidden = true; $('updBox').hidden = true; } });
 els.updVai.addEventListener('click', () => { if (urlAggiornamento) window.api.apriLink(urlAggiornamento); els.updBox.hidden = true; });
 
 function refresh() {

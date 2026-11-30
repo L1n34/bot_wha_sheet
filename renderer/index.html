@@ -15,7 +15,10 @@
         <p>Invio da Google Sheet</p>
       </div>
     </div>
-    <div id="statePill" class="pill pill-idle">In attesa</div>
+    <div class="top-dx">
+      <div id="statePill" class="pill pill-idle">In attesa</div>
+      <button id="helpBtn" class="aiuto" type="button" title="Aiuto e contatti">?</button>
+    </div>
   </header>
 
   <main class="grid">
@@ -117,6 +120,20 @@
       <div class="modale-azioni">
         <button id="updDopo" class="btn ghost" type="button">Pi&ugrave; tardi</button>
         <button id="updVai" class="btn primary" type="button">Vai al download</button>
+      </div>
+    </div>
+  </div>
+  <div id="helpBox" class="modale" hidden>
+    <div class="modale-card">
+      <h3>Aiuto e contatti</h3>
+      <p>
+        Se il programma d&agrave; errore, si blocca o fa qualcosa di strano, scrivimi su Telegram:
+        allega la riga rossa del Registro, cos&igrave; capisco subito dov'&egrave; il problema.
+      </p>
+      <p class="contatto">t.me/L1n34</p>
+      <div class="modale-azioni">
+        <button id="helpChiudi" class="btn ghost" type="button">Chiudi</button>
+        <button id="helpVai" class="btn primary" type="button">Apri Telegram</button>
       </div>
     </div>
   </div>

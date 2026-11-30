@@ -213,6 +213,8 @@ Per ripartire da zero: chiudi il programma, cancella `fatti.json` e togli il ver
 
 Per qualsiasi problema, scrivimi su Telegram: **https://t.me/L1n34**
 
+Lo trovi anche dentro il programma: il tasto tondo **?** in alto a destra, sotto il pulsante di chiusura della finestra, apre i contatti con il collegamento diretto.
+
 | Messaggio | Cosa fare |
 |---|---|
 | Il link deve essere un Google Sheet | Incolla l'indirizzo completo, inizia con `https://docs.google.com/spreadsheets/` |

@@ -168,7 +168,7 @@ async function avvisaSeAggiornato() {
 }
 
 ipcMain.handle('apri-link', (_e, url) => {
-  if (/^https:\/\/github\.com\//.test(String(url || ''))) shell.openExternal(url);
+  if (/^https:\/\/(github\.com|t\.me)\//.test(String(url || ''))) shell.openExternal(url);
 });
 
 ipcMain.handle('init', () => ({
