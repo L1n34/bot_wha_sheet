@@ -12,6 +12,7 @@ const els = {
   nowText: $('nowText'), countdown: $('countdown'),
   pausaSlider: $('pausaSlider'), pausaHint: $('pausaHint'),
   scritturaSel: $('scritturaSel'), scritturaHint: $('scritturaHint'),
+  expMsg: $('expMsg'), impMsg: $('impMsg'),
   updBox: $('updBox'), updTesto: $('updTesto'), updNote: $('updNote'), updDopo: $('updDopo'), updVai: $('updVai'), etaText: $('etaText'), endText: $('endText'),
   startBtn: $('startBtn'), testBtn: $('testBtn'), pauseBtn: $('pauseBtn'), stopBtn: $('stopBtn'),
   log: $('log'), clearLog: $('clearLog'), dataBtn: $('dataBtn'), statePill: $('statePill'),
@@ -210,6 +211,25 @@ function renderScrittura() {
 }
 els.scritturaSel.addEventListener('change', () => { renderScrittura(); scheduleSave(); });
 
+// salva i messaggi in un file di testo, e li rilegge
+els.expMsg.addEventListener('click', async () => {
+  const msgs = messageValues().filter((m) => m.trim());
+  if (!msgs.length) { sysLog('warn', 'Non c\'e\' niente da esportare: scrivi almeno un messaggio.'); return; }
+  const r = await window.api.esportaMessaggi(msgs);
+  if (r.annullato) return;
+  if (r.ok) sysLog('ok', `Esportati ${r.quanti} messaggi in ${r.percorso}`);
+  else sysLog('error', 'Esportazione fallita: ' + r.error);
+});
+els.impMsg.addEventListener('click', async () => {
+  const r = await window.api.importaMessaggi();
+  if (r.annullato) return;
+  if (!r.ok) { sysLog('error', 'Importazione fallita: ' + r.error); return; }
+  renderMessages(r.messaggi);
+  scheduleSave();
+  refresh();
+  sysLog('ok', `Importati ${r.messaggi.length} messaggi` + (r.quanti > 9 ? ` (nel file ce n'erano ${r.quanti}, tenuti i primi 9)` : ''));
+});
+
 // finestrella della nuova versione
 let urlAggiornamento = '';
 window.api.onAggiornamento(({ versione, url, note, attuale }) => {
@@ -255,6 +275,8 @@ function refresh() {
   els.stopBtn.disabled = !(state === 'running' || state === 'paused');
   els.msgList.querySelectorAll('textarea, .rm').forEach((e) => { e.disabled = active; });
   els.addMsg.disabled = active;
+  els.expMsg.disabled = active;
+  els.impMsg.disabled = active;
   els.pausaSlider.disabled = active;
   els.scritturaSel.disabled = active;
 }

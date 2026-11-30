@@ -105,6 +105,20 @@ In alto a destra c'è lo stato: In attesa, Pronto, Invio in corso, In pausa, Com
 
 Fa tutto come l'invio normale ma si ferma dopo il primo numero. Usalo sempre la prima volta e dopo ogni aggiornamento.
 
+### Esportare e reimportare i messaggi
+
+Sotto ai messaggi ci sono due pulsanti.
+
+**Esporta** salva i messaggi che hai scritto in un file di testo. Dentro, ogni messaggio comincia
+con una riga `--- MESSAGGIO 1 ---`, cosi' il file resta leggibile e lo puoi anche modificare a
+mano con Blocco note.
+
+**Importa** rilegge un file di quel tipo e sostituisce i messaggi attuali. Se nel file ce ne sono
+piu' di nove, tiene i primi nove.
+
+Serve per tenersi da parte i testi che usi di piu', per passarli a qualcun altro, o per usare gli
+stessi messaggi nei due programmi.
+
 ## Come scrive il messaggio
 
 Nella sezione Messaggi c'e' un menu con due modi:

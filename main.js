@@ -168,6 +168,52 @@ async function avvisaSeAggiornato() {
   win.webContents.send('aggiornamento', { versione: r.versione, url: r.url, note: r.note, attuale: app.getVersion() });
 }
 
+const INTESTAZIONE = [
+  '# WhatsApp Bot - messaggi',
+  '# Ogni messaggio comincia con una riga "--- MESSAGGIO n ---".',
+  '# Puoi modificare questo file a mano e poi reimportarlo.',
+  '',
+].join('\r\n');
+
+ipcMain.handle('messaggi:esporta', async (_e, messaggi) => {
+  const r = await dialog.showSaveDialog(win, {
+    title: 'Esporta i messaggi',
+    defaultPath: 'messaggi.txt',
+    filters: [{ name: 'File di testo', extensions: ['txt'] }],
+  });
+  if (r.canceled || !r.filePath) return { ok: false, annullato: true };
+  try {
+    const corpo = messaggi
+      .map((m, i) => `--- MESSAGGIO ${i + 1} ---\r\n` + String(m).replace(/\r?\n/g, '\r\n'))
+      .join('\r\n\r\n');
+    fs.writeFileSync(r.filePath, '\ufeff' + INTESTAZIONE + '\r\n' + corpo + '\r\n', 'utf8');
+    return { ok: true, percorso: r.filePath, quanti: messaggi.length };
+  } catch (e) {
+    return { ok: false, error: e.message };
+  }
+});
+
+ipcMain.handle('messaggi:importa', async () => {
+  const r = await dialog.showOpenDialog(win, {
+    title: 'Importa i messaggi',
+    properties: ['openFile'],
+    filters: [{ name: 'File di testo', extensions: ['txt'] }],
+  });
+  if (r.canceled || !r.filePaths.length) return { ok: false, annullato: true };
+  try {
+    const testo = fs.readFileSync(r.filePaths[0], 'utf8').replace(/^\ufeff/, '');
+    const pezzi = testo
+      .split(/^---\s*MESSAGGIO\s*\d+\s*---\s*$/im)
+      .slice(1)
+      .map((t) => t.replace(/\r/g, '').replace(/^\n+/, '').replace(/\n+$/, ''))
+      .filter((t) => t.trim());
+    if (!pezzi.length) return { ok: false, error: 'Nel file non ho trovato nessun messaggio.' };
+    return { ok: true, messaggi: pezzi.slice(0, 9), quanti: pezzi.length };
+  } catch (e) {
+    return { ok: false, error: e.message };
+  }
+});
+
 ipcMain.handle('apri-link', (_e, url) => {
   if (/^https:\/\/(github\.com|t\.me)\//.test(String(url || ''))) shell.openExternal(url);
 });

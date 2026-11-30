@@ -23,4 +23,6 @@ contextBridge.exposeInMainWorld('api', {
   onStatus: (cb) => on('status', cb),
   onAggiornamento: (cb) => on('aggiornamento', cb),
   apriLink: (url) => ipcRenderer.invoke('apri-link', url),
+  esportaMessaggi: (m) => ipcRenderer.invoke('messaggi:esporta', m),
+  importaMessaggi: () => ipcRenderer.invoke('messaggi:importa'),
 });
