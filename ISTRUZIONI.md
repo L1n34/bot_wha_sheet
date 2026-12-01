@@ -23,7 +23,7 @@ Il programma si scarica dalla pagina GitHub del progetto:
 
 1. Apri il link qui sopra.
 2. Apri la release più recente, quella in cima con l'etichetta **Latest**.
-3. In fondo, sotto **Assets**, clicca il file `WhatsApp-Bot.exe` per scaricarlo.
+3. In fondo, sotto **Assets**, clicca il file per la tua versione del sistema operativo.
 4. Il browser potrebbe avvisare che il file può essere pericoloso: scegli **Mantieni** o **Conserva comunque**. Succede perché il file non è firmato, non perché ci sia qualcosa che non va.
 
 Non serve scaricare il codice (`Source code.zip`): basta il file `.exe`.
