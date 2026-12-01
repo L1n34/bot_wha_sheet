@@ -306,15 +306,30 @@ class Bot {
     return await this.sheet
       .evaluate(() => {
         const re = /riempimento|fill ?color|relleno|remplissage|llfarbe|preenchimento|achtergrondkleur/i;
+        const candidati = [];
         for (const e of document.querySelectorAll('[role="button"],button,[aria-label],[data-tooltip],[id]')) {
           const id = e.id || '';
           const txt = id + ' ' + (e.getAttribute('aria-label') || '') + ' ' + (e.getAttribute('data-tooltip') || '');
           if (!re.test(txt) && !/fillcolor/i.test(id)) continue;
           const r = e.getBoundingClientRect();
-          if (r.width < 8 || r.height < 8 || r.top < 0) continue;
-          return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) };
+          if (r.width < 8 || r.height < 8) continue;
+          // scarto gli elementi del tutto fuori schermo, ma non quelli parzialmente coperti
+          if (r.bottom <= 0 || r.top >= window.innerHeight) continue;
+          const cx = Math.round(r.left + r.width / 2);
+          const cy = Math.round(r.top + r.height / 2);
+          // controllo che il punto centrale sia davvero cliccabile: se lo copre un popup, elementFromPoint restituisce
+          // un figlio di quel popup, non del bottone. Preferisco quello davvero cliccabile ora.
+          let cliccabile = false;
+          try {
+            const top = document.elementFromPoint(cx, cy);
+            cliccabile = !!top && (top === e || e.contains(top) || top.contains(e));
+          } catch (_) {}
+          candidati.push({ x: cx, y: cy, cliccabile, top: r.top });
         }
-        return null;
+        if (!candidati.length) return null;
+        // preferisco un candidato cliccabile; tra pari scelgo quello piu' in basso (nel popup overflow aperto).
+        candidati.sort((a, b) => (b.cliccabile - a.cliccabile) || (b.top - a.top));
+        return { x: candidati[0].x, y: candidati[0].y };
       })
       .catch(() => null);
   }
@@ -324,11 +339,14 @@ class Bot {
     const p = await this.sheet
       .evaluate(() => {
         const re = /^(altro|more|m.s|plus|mehr)$|altre opzioni|more items|altri elementi|overflow/i;
+        // limite dinamico: la toolbar di Sheets sta sempre nella meta' alta della finestra,
+        // ma con barre dei preferiti o zoom browser puo' arrivare oltre 320 px.
+        const yMax = Math.max(320, window.innerHeight * 0.5);
         for (const e of document.querySelectorAll('[role="button"],button')) {
           const txt = (e.id || '') + ' ' + (e.getAttribute('aria-label') || '') + ' ' + (e.getAttribute('data-tooltip') || '');
           if (!re.test(txt.trim())) continue;
           const r = e.getBoundingClientRect();
-          if (r.width < 8 || r.top < 0 || r.top > 320) continue;
+          if (r.width < 8 || r.top < 0 || r.top > yMax) continue;
           return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) };
         }
         return null;
@@ -349,12 +367,16 @@ class Bot {
           let best = null;
           let bestD = 1e9;
           let colorate = 0;
+          // limiti permissivi: con zoom del browser o schermi piccoli la tavolozza puo' essere piu' lontana
+          // dal bottone cliccato, e le pastiglie leggermente piu' grandi.
+          const distMaxY = Math.max(640, window.innerHeight * 0.85);
+          const distMaxX = Math.max(560, window.innerWidth * 0.6);
           for (const e of document.querySelectorAll('div,span,td,li,button')) {
             const r = e.getBoundingClientRect();
-            if (r.width < 9 || r.width > 46 || r.height < 9 || r.height > 46) continue;
+            if (r.width < 8 || r.width > 56 || r.height < 8 || r.height > 56) continue;
             const cx = r.left + r.width / 2;
             const cy = r.top + r.height / 2;
-            if (cy <= b.y || cy - b.y > 640 || Math.abs(cx - b.x) > 560) continue;
+            if (cy <= b.y || cy - b.y > distMaxY || Math.abs(cx - b.x) > distMaxX) continue;
             const cs = getComputedStyle(e);
             if (cs.visibility === 'hidden' || cs.display === 'none') continue;
             const m = cs.backgroundColor.match(/rgba?\((\d+),\s*(\d+),\s*(\d+)(?:,\s*([\d.]+))?/);
@@ -379,9 +401,10 @@ class Bot {
     return await this.sheet
       .evaluate(() => {
         const out = [];
+        const yMax = Math.max(320, window.innerHeight * 0.5);
         for (const e of document.querySelectorAll('[role="button"],button,[role="menuitem"]')) {
           const r = e.getBoundingClientRect();
-          if (r.width < 8 || r.height < 8 || r.top > 320) continue;
+          if (r.width < 8 || r.height < 8 || r.top > yMax) continue;
           const v = [e.id || '', e.getAttribute('aria-label') || '', e.getAttribute('data-tooltip') || '']
             .filter(Boolean).join(' | ');
           if (v && !out.includes(v)) out.push(v);

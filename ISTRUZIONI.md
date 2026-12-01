@@ -255,7 +255,7 @@ Lo trovi anche dentro il programma: il tasto tondo **?** in alto a destra, sotto
 | il messaggio non risulta inviato: la casella è ancora piena | WhatsApp non ha accettato l'invio, di solito per lentezza o per un avviso a schermo. Guarda la scheda di WhatsApp Web e chiudi eventuali finestre |
 | il testo non è finito nella casella del messaggio | Succede se hai usato mouse o tastiera mentre il bot lavorava |
 | non riesco a spostarmi sulla cella X nel foglio | La scheda del foglio ha perso il fuoco. Lascia stare il browser mentre lavora |
-| non trovo il secchiello del colore | Il foglio potrebbe essere in sola lettura, oppure la barra è cambiata. Il bot salva l'elenco dei pulsanti in `diagnostica.txt`: mandamelo su Telegram |
+| non trovo il secchiello del colore | Di solito succede se la finestra del browser è molto stretta o se la pagina ha lo zoom molto alto, perché la toolbar di Sheets si comprime e nasconde il secchiello. Allarga la finestra del browser e metti lo zoom a 100% (Ctrl+0). Se succede comunque: il foglio potrebbe essere in sola lettura, oppure la barra è cambiata. Il bot salva l'elenco dei pulsanti in `diagnostica.txt`: mandamelo su Telegram |
 | Lettura colori non disponibile | Il bot non riesce a leggere i colori e evita i doppioni solo con `fatti.json`, quindi non riconosce le celle colorate a mano |
 | Messaggio inviato ma cella non verde | Il numero è comunque in `fatti.json` e non viene rimandato. Colora la cella a mano |
 
