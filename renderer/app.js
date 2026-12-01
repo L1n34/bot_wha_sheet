@@ -2,6 +2,7 @@
 
 const $ = (id) => document.getElementById(id);
 const MAX_MSG = 9;
+const PAUSA_DEFAULT = 25;
 
 const els = {
   sheetUrl: $('sheetUrl'), browserSel: $('browserSel'), pickBtn: $('pickBtn'), openBtn: $('openBtn'),
@@ -10,7 +11,7 @@ const els = {
   cTotal: $('cTotal'), cSent: $('cSent'), cErr: $('cErr'), cGreen: $('cGreen'), cDone: $('cDone'),
   barFill: $('barFill'), barText: $('barText'), rangeText: $('rangeText'),
   nowText: $('nowText'), countdown: $('countdown'),
-  pausaSlider: $('pausaSlider'), pausaHint: $('pausaHint'),
+  pausaSlider: $('pausaSlider'), pausaHint: $('pausaHint'), pausaDefault: $('pausaDefault'),
   scritturaSel: $('scritturaSel'), scritturaHint: $('scritturaHint'),
   expMsg: $('expMsg'), impMsg: $('impMsg'),
   updBox: $('updBox'), updTesto: $('updTesto'), updNote: $('updNote'), updDopo: $('updDopo'), updVai: $('updVai'), etaText: $('etaText'), endText: $('endText'),
@@ -25,6 +26,7 @@ let browsers = [];
 let customBrowser = ''; // percorso scelto a mano
 let browserOpening = false;
 let saveTimer = null;
+let tutorialVisto = false;
 
 const STATE_LABEL = {
   idle: ['In attesa', 'pill-idle'],
@@ -87,6 +89,7 @@ function scheduleSave() {
       pausa: Number(els.pausaSlider.value),
       scrittura: els.scritturaSel.value,
       messages: messageValues(),
+      tutorialVisto,
     });
   }, 400);
 }
@@ -200,9 +203,15 @@ function stimaPerNumero(m) {
 }
 function renderPausa() {
   const m = Number(els.pausaSlider.value);
-  els.pausaHint.textContent = `Pausa media ${m} s tra un numero e l'altro \u2014 circa ${stimaPerNumero(m)} s a numero`;
+  els.pausaHint.textContent = `Pausa media ${m} s tra un numero e l'altro — circa ${stimaPerNumero(m)} s a numero`
+    + (m === PAUSA_DEFAULT ? ' (valore consigliato)' : '');
 }
 els.pausaSlider.addEventListener('input', () => { renderPausa(); scheduleSave(); });
+els.pausaDefault.addEventListener('click', () => {
+  els.pausaSlider.value = PAUSA_DEFAULT;
+  renderPausa();
+  scheduleSave();
+});
 
 function renderScrittura() {
   els.scritturaHint.textContent = els.scritturaSel.value === 'incolla'
@@ -245,8 +254,120 @@ els.updDopo.addEventListener('click', () => { els.updBox.hidden = true; });
 $('helpBtn').addEventListener('click', () => { $('helpBox').hidden = false; });
 $('helpChiudi').addEventListener('click', () => { $('helpBox').hidden = true; });
 $('helpVai').addEventListener('click', () => { window.api.apriLink('https://t.me/L1n34'); $('helpBox').hidden = true; });
-document.addEventListener('keydown', (e) => { if (e.key === 'Escape') { $('helpBox').hidden = true; $('updBox').hidden = true; } });
+$('helpTutorial').addEventListener('click', () => { $('helpBox').hidden = true; tutApri(); });
+document.addEventListener('keydown', (e) => {
+  if (e.key !== 'Escape') return;
+  if (!$('tutBox').hidden) { tutChiudi(); return; }
+  $('helpBox').hidden = true;
+  $('updBox').hidden = true;
+});
 els.updVai.addEventListener('click', () => { if (urlAggiornamento) window.api.apriLink(urlAggiornamento); els.updBox.hidden = true; });
+
+// ---------- tutorial a blocchi evidenziati ----------
+const TUTORIAL = [
+  {
+    sel: '#cardPrep',
+    titolo: '1 · Preparazione',
+    testo: 'Incolla il link del Google Sheet, scegli il browser e premi «Apri browser». Si apre una finestra separata: lì accedi a Google e inquadri il QR di WhatsApp Web, solo la prima volta. Poi, nel foglio, apri la pagina giusta e seleziona con il mouse i numeri da contattare.',
+  },
+  {
+    sel: '#chipsRow',
+    titolo: 'Le tre spie',
+    testo: 'Diventano verdi quando il browser è collegato, WhatsApp Web è aperto e il foglio è raggiungibile. Finché una resta spenta, «Avvia invio» rimane bloccato.',
+  },
+  {
+    sel: '#cardMsg',
+    titolo: '2 · Messaggi',
+    testo: 'Qui scrivi il testo da mandare. Se ne scrivi più di uno vengono usati a turno (1, 2, 3, 1, 2…), così non sono tutti identici. «Esporta» e «Importa» salvano e rileggono i messaggi da un file di testo.',
+  },
+  {
+    sel: '#statoInvio',
+    titolo: '3 · Invio: come va',
+    testo: 'Quanti numeri ci sono da fare, quanti sono andati, quanti hanno dato errore e quanti sono stati saltati perché già verdi o già fatti. Sotto trovi la barra di avanzamento, il tempo stimato e il conto alla rovescia del prossimo invio.',
+  },
+  {
+    sel: '#ritmoBlock',
+    titolo: 'Velocità e ritmo',
+    testo: '«Come scrive il messaggio» sceglie se il testo viene battuto lettera per lettera (più lento, sembra una persona) o incollato tutto insieme (più veloce). Lo slider è la pausa media tra un numero e l\'altro: più è alta, meno rischi che WhatsApp ti blocchi. «Default» rimette il valore consigliato.',
+  },
+  {
+    sel: '#sendActions',
+    titolo: 'I pulsanti',
+    testo: '«Prova con 1» manda a un solo numero, per controllare prima di partire davvero. «Pausa» si ferma dopo il messaggio in corso, «Stop» interrompe tutto. Mentre il bot lavora non toccare mouse e tastiera nella finestra del browser.',
+  },
+  {
+    sel: '#cardLog',
+    titolo: 'Registro',
+    testo: 'La cronologia di quello che succede, riga per riga: verde se è andata bene, rossa se c\'è stato un errore. «Cartella dati» apre la cartella dove il programma tiene impostazioni e profilo del browser.',
+  },
+  {
+    sel: '#helpBtn',
+    titolo: 'Il tasto ?',
+    testo: 'Da qui trovi i contatti per segnalare un problema e il tasto per rivedere questo tutorial quando vuoi.',
+    pad: 6, tondo: true,
+  },
+];
+let tutIdx = 0;
+
+function tutPosiziona() {
+  const p = TUTORIAL[tutIdx];
+  const el = document.querySelector(p.sel);
+  const hole = $('tutHole');
+  const card = $('tutCard');
+  if (!el) return;
+  try { el.scrollIntoView({ block: 'nearest', inline: 'nearest' }); } catch (_) {}
+  // la finestra non scorre mai: annullo lo scroll di pagina, tengo solo quello dei riquadri
+  const doc = document.scrollingElement;
+  if (doc) { doc.scrollTop = 0; doc.scrollLeft = 0; }
+  const r = el.getBoundingClientRect();
+  const pad = p.pad == null ? 8 : p.pad;
+  const top = Math.max(6, r.top - pad);
+  const left = Math.max(6, r.left - pad);
+  const w = Math.max(10, Math.min(window.innerWidth - left - 6, r.width + pad * 2));
+  const h = Math.max(10, Math.min(window.innerHeight - top - 6, r.height + pad * 2));
+  hole.style.top = top + 'px';
+  hole.style.left = left + 'px';
+  hole.style.width = w + 'px';
+  hole.style.height = h + 'px';
+  hole.style.borderRadius = (p.tondo ? 999 : 14) + 'px';
+
+  const cw = card.offsetWidth;
+  const ch = card.offsetHeight;
+  let cl = left + w / 2 - cw / 2;
+  let ct = top + h + 12;                                   // sotto al blocco
+  if (ct + ch > window.innerHeight - 10) ct = top - ch - 12; // sopra
+  if (ct < 10) {                                            // niente spazio: di fianco
+    ct = top;
+    cl = left + w + 12;
+    if (cl + cw > window.innerWidth - 10) cl = left - cw - 12;
+  }
+  card.style.left = Math.min(Math.max(10, cl), window.innerWidth - cw - 10) + 'px';
+  card.style.top = Math.min(Math.max(10, ct), window.innerHeight - ch - 10) + 'px';
+}
+
+function tutMostra(i) {
+  tutIdx = Math.max(0, Math.min(TUTORIAL.length - 1, i));
+  const p = TUTORIAL[tutIdx];
+  $('tutStep').textContent = (tutIdx + 1) + ' / ' + TUTORIAL.length;
+  $('tutTitolo').textContent = p.titolo;
+  $('tutTesto').textContent = p.testo;
+  $('tutIndietro').disabled = tutIdx === 0;
+  $('tutAvanti').textContent = tutIdx === TUTORIAL.length - 1 ? 'Fine' : 'Avanti';
+  $('tutBox').hidden = false;
+  requestAnimationFrame(tutPosiziona);
+}
+function tutApri() { tutMostra(0); }
+function tutChiudi() {
+  $('tutBox').hidden = true;
+  if (!tutorialVisto) { tutorialVisto = true; scheduleSave(); }
+}
+$('tutAvanti').addEventListener('click', () => {
+  if (tutIdx >= TUTORIAL.length - 1) tutChiudi();
+  else tutMostra(tutIdx + 1);
+});
+$('tutIndietro').addEventListener('click', () => tutMostra(tutIdx - 1));
+$('tutSalta').addEventListener('click', tutChiudi);
+window.addEventListener('resize', () => { if (!$('tutBox').hidden) tutPosiziona(); });
 
 function refresh() {
   const [label, cls] = STATE_LABEL[state] || STATE_LABEL.idle;
@@ -278,6 +399,7 @@ function refresh() {
   els.expMsg.disabled = active;
   els.impMsg.disabled = active;
   els.pausaSlider.disabled = active;
+  els.pausaDefault.disabled = active;
   els.scritturaSel.disabled = active;
 }
 
@@ -310,8 +432,9 @@ window.api.onStatus((s) => { status = s; refresh(); });
 (async () => {
   const init = await window.api.init();
   browsers = init.browsers;
+  if (init.version) document.title = 'WhatsApp Bot ' + init.version;
   els.sheetUrl.value = init.settings.sheetUrl;
-  els.pausaSlider.value = init.settings.pausa || 25;
+  els.pausaSlider.value = init.settings.pausa || PAUSA_DEFAULT;
   renderPausa();
   els.scritturaSel.value = init.settings.scrittura || 'umano';
   renderScrittura();
@@ -320,4 +443,6 @@ window.api.onStatus((s) => { status = s; refresh(); });
   renderStats();
   refresh();
   sysLog('info', 'Pronto. Dati salvati in: ' + init.dataDir);
+  tutorialVisto = !!init.settings.tutorialVisto;
+  if (!tutorialVisto) setTimeout(tutApri, 700);
 })();

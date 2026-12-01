@@ -24,7 +24,7 @@
   <main class="grid">
     <div class="col">
     <!-- COLONNA SINISTRA: preparazione + messaggi -->
-    <section class="card">
+    <section class="card" id="cardPrep">
       <h2><span class="step">1</span> Preparazione</h2>
 
       <label class="lbl" for="sheetUrl">Link del Google Sheet</label>
@@ -38,7 +38,7 @@
 
       <button id="openBtn" class="btn primary wide" type="button">Apri browser</button>
 
-      <div class="chips">
+      <div class="chips" id="chipsRow">
         <div class="chip" id="chipBrowser"><i></i>Browser</div>
         <div class="chip" id="chipWa"><i></i>WhatsApp Web</div>
         <div class="chip" id="chipSheet"><i></i>Google Sheet</div>
@@ -50,15 +50,9 @@
 
     </section>
 
-    <section class="card grow">
+    <section class="card grow" id="cardMsg">
       <h2><span class="step">2</span> Messaggi</h2>
       <p class="hint">Se ne scrivi pi&ugrave; di uno, vengono alternati in ordine: 1, 2, 3, 1, 2&hellip;</p>
-      <label class="lbl" for="scritturaSel">Come scrive il messaggio</label>
-      <select id="scritturaSel">
-        <option value="umano">Come una persona, carattere per carattere</option>
-        <option value="incolla">Incolla tutto insieme, piu&#39; veloce</option>
-      </select>
-      <p class="hint" id="scritturaHint">&mdash;</p>
 
       <div id="msgList"></div>
       <div class="row2">
@@ -71,37 +65,51 @@
 
     <div class="col">
     <!-- COLONNA DESTRA: invio + registro -->
-    <section class="card">
+    <section class="card" id="cardSend">
       <h2><span class="step">3</span> Invio</h2>
 
-      <div class="counters">
-        <div class="ctr"><span id="cTotal">0</span><label>Da inviare</label></div>
-        <div class="ctr ok"><span id="cSent">0</span><label>Inviati</label></div>
-        <div class="ctr err"><span id="cErr">0</span><label>Errori</label></div>
-        <div class="ctr dim"><span id="cGreen">0</span><label>Gi&agrave; verdi</label></div>
-        <div class="ctr dim"><span id="cDone">0</span><label>Gi&agrave; fatti</label></div>
+      <div id="statoInvio">
+        <div class="counters">
+          <div class="ctr"><span id="cTotal">0</span><label>Da inviare</label></div>
+          <div class="ctr ok"><span id="cSent">0</span><label>Inviati</label></div>
+          <div class="ctr err"><span id="cErr">0</span><label>Errori</label></div>
+          <div class="ctr dim"><span id="cGreen">0</span><label>Gi&agrave; verdi</label></div>
+          <div class="ctr dim"><span id="cDone">0</span><label>Gi&agrave; fatti</label></div>
+        </div>
+
+        <div class="bar"><div id="barFill"></div></div>
+        <div class="barlbl"><span id="barText">0 / 0</span><span id="rangeText"></span></div>
+        <div class="barlbl"><span id="etaText">Tempo stimato: &mdash;</span><span id="endText"></span></div>
+
+        <div class="now">
+          <div>
+            <label>In corso</label>
+            <div id="nowText" class="big">&mdash;</div>
+          </div>
+          <div class="right">
+            <label>Prossimo invio tra</label>
+            <div id="countdown" class="big mono">&mdash;</div>
+          </div>
+        </div>
       </div>
 
-      <div class="bar"><div id="barFill"></div></div>
-      <div class="barlbl"><span id="barText">0 / 0</span><span id="rangeText"></span></div>
-      <div class="barlbl"><span id="etaText">Tempo stimato: &mdash;</span><span id="endText"></span></div>
+      <div id="ritmoBlock">
+        <label class="lbl" for="scritturaSel">Come scrive il messaggio</label>
+        <select id="scritturaSel">
+          <option value="umano">Come una persona, carattere per carattere</option>
+          <option value="incolla">Incolla tutto insieme, piu&#39; veloce</option>
+        </select>
+        <p class="hint" id="scritturaHint">&mdash;</p>
 
-      <div class="now">
-        <div>
-          <label>In corso</label>
-          <div id="nowText" class="big">&mdash;</div>
+        <label class="lbl" for="pausaSlider">Ritmo di invio</label>
+        <div class="rowslider">
+          <input id="pausaSlider" class="slider" type="range" min="5" max="180" step="1" value="25">
+          <button id="pausaDefault" class="btn tiny ghost" type="button" title="Rimette il valore consigliato (25 s)">Default</button>
         </div>
-        <div class="right">
-          <label>Prossimo invio tra</label>
-          <div id="countdown" class="big mono">&mdash;</div>
-        </div>
+        <p class="hint" id="pausaHint">&mdash;</p>
       </div>
 
-      <label class="lbl" for="pausaSlider">Ritmo di invio</label>
-      <input id="pausaSlider" class="slider" type="range" min="5" max="180" step="1" value="25">
-      <p class="hint" id="pausaHint">&mdash;</p>
-
-      <div class="actions">
+      <div class="actions" id="sendActions">
         <button id="startBtn" class="btn primary" type="button" disabled>Avvia invio</button>
         <button id="testBtn" class="btn ghost" type="button" disabled>Prova con 1</button>
         <button id="pauseBtn" class="btn warn" type="button" disabled>Pausa</button>
@@ -110,7 +118,7 @@
       <p class="hint">Non usare mouse e tastiera nel browser mentre il bot lavora. &laquo;Pausa&raquo; si ferma dopo il messaggio in corso.</p>
     </section>
 
-    <section class="card logcard grow">
+    <section class="card logcard grow" id="cardLog">
       <div class="loghead">
         <h2>Registro</h2>
         <div>
@@ -139,15 +147,32 @@
       <h3>Aiuto e contatti</h3>
       <p>
         Se il programma d&agrave; errore, si blocca o fa qualcosa di strano, scrivimi su Telegram:
-        allega la riga rossa del Registro, cos&igrave; capisco subito dov'&egrave; il problema.
+        mandami uno screen della finestra, cos&igrave; capisco subito dov'&egrave; il problema.
       </p>
       <p class="contatto">t.me/L1n34</p>
       <div class="modale-azioni">
+        <button id="helpTutorial" class="btn ghost" type="button">Rivedi il tutorial</button>
         <button id="helpChiudi" class="btn ghost" type="button">Chiudi</button>
         <button id="helpVai" class="btn primary" type="button">Apri Telegram</button>
       </div>
     </div>
   </div>
+
+  <div id="tutBox" class="tut" hidden>
+    <div id="tutHole" class="tut-hole"></div>
+    <div id="tutCard" class="tut-card">
+      <div class="tut-step" id="tutStep">1 / 1</div>
+      <h3 id="tutTitolo">&mdash;</h3>
+      <p id="tutTesto">&mdash;</p>
+      <div class="tut-azioni">
+        <button id="tutSalta" class="btn tiny ghost" type="button">Salta</button>
+        <span class="tut-spazio"></span>
+        <button id="tutIndietro" class="btn tiny ghost" type="button">Indietro</button>
+        <button id="tutAvanti" class="btn tiny primary" type="button">Avanti</button>
+      </div>
+    </div>
+  </div>
+
   <script src="app.js"></script>
 </body>
 </html>

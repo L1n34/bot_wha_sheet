@@ -120,7 +120,7 @@ stessi messaggi nei due programmi.
 
 ## Come scrive il messaggio
 
-Nella sezione Messaggi c'e' un menu con due modi:
+Nella sezione Invio, subito sopra lo slider del ritmo, c'e' un menu con due modi:
 
 | Scelta | Cosa fa | Tempo per invio |
 |---|---|---|
@@ -137,7 +137,7 @@ riavvia.
 
 Con il ritmo predefinito, circa **43 secondi a numero**. Il tempo comprende la scrittura, l'invio e la pausa prima del numero dopo.
 
-Il ritmo si regola con lo slider **Ritmo di invio**, nella sezione Invio sopra i pulsanti. Lo slider imposta la pausa media tra un numero e l'altro, da 5 a 180 secondi, e sotto compare subito la stima aggiornata:
+Il ritmo si regola con lo slider **Ritmo di invio**, nella sezione Invio sopra i pulsanti. Il tasto **Default** a fianco rimette il valore consigliato (25 secondi). Lo slider imposta la pausa media tra un numero e l'altro, da 5 a 180 secondi, e sotto compare subito la stima aggiornata:
 
 | Slider | Tempo a numero | 50 numeri |
 |---|---|---|
@@ -259,4 +259,13 @@ Lo trovi anche dentro il programma: il tasto tondo **?** in alto a destra, sotto
 | Lettura colori non disponibile | Il bot non riesce a leggere i colori e evita i doppioni solo con `fatti.json`, quindi non riconosce le celle colorate a mano |
 | Messaggio inviato ma cella non verde | Il numero è comunque in `fatti.json` e non viene rimandato. Colora la cella a mano |
 
-Se il bot si ferma su qualcosa di non previsto, copia la riga rossa del Registro e mandamela su Telegram.
+Se il bot si ferma su qualcosa di non previsto, mandami uno screen della finestra su Telegram.
+
+## Tutorial
+
+La prima volta che apri il programma parte da solo un tutorial: evidenzia un blocco per volta e
+spiega in due righe a cosa serve. Si gira con **Avanti** e **Indietro**, si chiude con **Salta**,
+**Fine** o il tasto Esc.
+
+Dopo la prima volta non compare piu'. Per rivederlo: tasto **?** in alto a destra, poi
+**Rivedi il tutorial**.

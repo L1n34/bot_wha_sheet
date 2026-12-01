@@ -46,8 +46,8 @@ body {
   grid-template-columns: 1fr 1fr; grid-template-rows: minmax(0, 1fr);
 }
 .col { display: flex; flex-direction: column; gap: 16px; min-height: 0; }
-.col .card { flex: none; }
-.col .card.grow { flex: 1 1 0; }
+.col .card { flex: 0 1 auto; }           /* se lo spazio non basta si stringe e scorre dentro */
+.col .card.grow { flex: 1 1 0; min-height: 130px; }
 .card {
   background: var(--panel); border: 1px solid var(--line); border-radius: 14px;
   padding: 18px 20px; overflow: auto; min-height: 0;
@@ -160,3 +160,29 @@ textarea { resize: vertical; min-height: 74px; }
   font: 600 15px/1.4 Consolas, "Cascadia Mono", monospace;
   color: #25d366; margin: 0 0 14px;
 }
+
+/* riga dello slider con il tasto Default */
+.rowslider { display: flex; align-items: center; gap: 10px; margin-top: 2px; }
+.rowslider .slider { flex: 1; margin: 0; }
+
+/* tutorial a blocchi evidenziati */
+.tut { position: fixed; inset: 0; z-index: 60; }
+.tut[hidden] { display: none; }
+.tut-hole {
+  position: absolute; top: 0; left: 0; width: 0; height: 0;
+  border-radius: 14px; border: 2px solid var(--green);
+  box-shadow: 0 0 0 9999px rgba(4,7,11,.76), 0 0 18px rgba(37,211,102,.45);
+  pointer-events: none;
+  transition: top .18s ease, left .18s ease, width .18s ease, height .18s ease;
+}
+.tut-card {
+  position: absolute; top: 0; left: 0;
+  width: 340px; max-width: calc(100vw - 24px);
+  background: #16181d; border: 1px solid #2a2e37; border-radius: 12px;
+  padding: 14px 16px; box-shadow: 0 18px 50px rgba(0,0,0,.6);
+}
+.tut-step { color: var(--muted); font-size: 11px; letter-spacing: .5px; margin-bottom: 4px; }
+.tut-card h3 { margin: 0 0 6px; font-size: 15px; }
+.tut-card p { margin: 0 0 12px; color: #aeb4bf; font-size: 13px; line-height: 1.6; }
+.tut-azioni { display: flex; gap: 8px; align-items: center; }
+.tut-spazio { flex: 1; }

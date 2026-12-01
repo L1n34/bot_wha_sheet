@@ -30,9 +30,10 @@ function loadSettings() {
       pausa: Number(s.pausa) > 0 ? Number(s.pausa) : 25,
       scrittura: s.scrittura === 'incolla' ? 'incolla' : 'umano',
       messages: Array.isArray(s.messages) && s.messages.length ? s.messages.slice(0, 9) : [''],
+      tutorialVisto: !!s.tutorialVisto,
     };
   } catch {
-    return { sheetUrl: '', browserPath: '', pausa: 25, scrittura: 'umano', messages: [''] };
+    return { sheetUrl: '', browserPath: '', pausa: 25, scrittura: 'umano', messages: [''], tutorialVisto: false };
   }
 }
 function saveSettings(s) {
@@ -110,11 +111,11 @@ function startStatusPolling() {
 function createWindow() {
   win = new BrowserWindow({
     width: 1120,
-    height: 800,
+    height: 860,
     minWidth: 960,
     minHeight: 680,
     backgroundColor: '#0d1117',
-    title: 'WhatsApp Bot',
+    title: 'WhatsApp Bot ' + app.getVersion(),
     autoHideMenuBar: true,
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),

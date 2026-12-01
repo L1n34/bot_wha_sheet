@@ -1,7 +1,7 @@
 {
   "name": "whatsapp-bot",
   "productName": "WhatsApp Bot",
-  "version": "1.3.0",
+  "version": "1.4.0",
   "description": "Invio messaggi WhatsApp ai numeri di un Google Sheet",
   "author": "WhatsApp Bot",
   "main": "main.js",
