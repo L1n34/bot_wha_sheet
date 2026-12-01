@@ -19,13 +19,12 @@ Il foglio può essere un foglio Google normale oppure un file `.xlsx` aperto den
 
 Il programma si scarica dalla pagina GitHub del progetto:
 
-**https://github.com/L1n34/bot_wha_sheet**
+**https://github.com/L1n34/bot_wha_sheet/releases**
 
 1. Apri il link qui sopra.
-2. Nella colonna di destra clicca **Releases**, oppure aggiungi `/releases` all'indirizzo.
-3. Apri la release più recente, quella in cima con l'etichetta **Latest**.
-4. In fondo, sotto **Assets**, clicca il file `WhatsApp-Bot.exe` per scaricarlo.
-5. Il browser potrebbe avvisare che il file può essere pericoloso: scegli **Mantieni** o **Conserva comunque**. Succede perché il file non è firmato, non perché ci sia qualcosa che non va.
+2. Apri la release più recente, quella in cima con l'etichetta **Latest**.
+3. In fondo, sotto **Assets**, clicca il file `WhatsApp-Bot.exe` per scaricarlo.
+4. Il browser potrebbe avvisare che il file può essere pericoloso: scegli **Mantieni** o **Conserva comunque**. Succede perché il file non è firmato, non perché ci sia qualcosa che non va.
 
 Non serve scaricare il codice (`Source code.zip`): basta il file `.exe`.
 
