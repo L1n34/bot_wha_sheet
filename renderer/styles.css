@@ -186,3 +186,9 @@ textarea { resize: vertical; min-height: 74px; }
 .tut-card p { margin: 0 0 12px; color: #aeb4bf; font-size: 13px; line-height: 1.6; }
 .tut-azioni { display: flex; gap: 8px; align-items: center; }
 .tut-spazio { flex: 1; }
+
+.beta-switch {
+  display: flex; align-items: flex-start; gap: 8px;
+  margin: 14px 0 4px; font-size: 12px; color: var(--muted); cursor: pointer;
+}
+.beta-switch input { margin-top: 2px; accent-color: var(--green-d); cursor: pointer; }

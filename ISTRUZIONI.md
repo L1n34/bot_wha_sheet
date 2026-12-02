@@ -233,6 +233,11 @@ Il nuovo file sostituisce il vecchio: basta cancellare quello di prima. Impostaz
 
 Se non c'è connessione, o GitHub non risponde, non succede nulla e non compare nessun errore.
 
+Di norma viene segnalata solo una versione **definitiva** (non le beta). Nella finestrella
+d'aiuto (il **«?»** in alto a destra) c'è l'interruttore **«Beta tester»**: attivandolo, l'avviso
+di aggiornamento comincia a comparire anche quando esce una nuova versione beta, non solo per
+quelle definitive. Resta spento di default.
+
 ## Dove sono i dati del programma
 
 Il pulsante **Cartella dati**, in alto a destra del riquadro Registro accanto a «Pulisci», apre:

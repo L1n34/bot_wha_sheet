@@ -31,9 +31,10 @@ function loadSettings() {
       scrittura: s.scrittura === 'incolla' ? 'incolla' : 'umano',
       messages: Array.isArray(s.messages) && s.messages.length ? s.messages.slice(0, 9) : [''],
       tutorialVisto: !!s.tutorialVisto,
+      betaTester: !!s.betaTester,
     };
   } catch {
-    return { sheetUrl: '', browserPath: '', pausa: 25, scrittura: 'umano', messages: [''], tutorialVisto: false };
+    return { sheetUrl: '', browserPath: '', pausa: 25, scrittura: 'umano', messages: [''], tutorialVisto: false, betaTester: false };
   }
 }
 function saveSettings(s) {
@@ -130,22 +131,18 @@ function createWindow() {
 }
 
 // ---------- IPC ----------
-// Chiede a GitHub qual e' l'ultima release pubblicata.
-function ultimaRelease() {
+function richiestaGitHub(pathApi) {
   return new Promise((resolve) => {
     if (!/^[\w.-]+\/[\w.-]+$/.test(REPO_GITHUB) || REPO_GITHUB.startsWith('UTENTE/')) return resolve(null);
     const req = https.get(
-      `https://api.github.com/repos/${REPO_GITHUB}/releases/latest`,
+      `https://api.github.com/repos/${REPO_GITHUB}${pathApi}`,
       { headers: { 'User-Agent': 'WhatsAppBot', Accept: 'application/vnd.github+json' }, timeout: 8000 },
       (res) => {
         if (res.statusCode !== 200) { res.resume(); return resolve(null); }
         let b = '';
         res.on('data', (c) => (b += c));
         res.on('end', () => {
-          try {
-            const j = JSON.parse(b);
-            resolve({ versione: String(j.tag_name || '').replace(/^v/i, ''), url: j.html_url || '', note: String(j.body || '').slice(0, 400) });
-          } catch { resolve(null); }
+          try { resolve(JSON.parse(b)); } catch { resolve(null); }
         });
       }
     );
@@ -154,16 +151,52 @@ function ultimaRelease() {
   });
 }
 
-// true se a e' piu' recente di b (confronto 1.2.3)
+function daRelease(j) {
+  if (!j) return null;
+  return { versione: String(j.tag_name || '').replace(/^v/i, ''), url: j.html_url || '', note: String(j.body || '').slice(0, 400) };
+}
+
+// Chiede a GitHub qual e' l'ultima release pubblicata (mai una beta/prerelease).
+async function ultimaRelease() {
+  return daRelease(await richiestaGitHub('/releases/latest'));
+}
+
+// Chiede a GitHub qual e' la release piu' recente in assoluto, beta comprese.
+async function ultimaReleaseAncheBeta() {
+  const lista = await richiestaGitHub('/releases?per_page=5');
+  if (!Array.isArray(lista) || !lista.length) return null;
+  // la lista e' gia' ordinata dalla piu' recente; la prima non-draft va bene
+  const r = lista.find((x) => !x.draft);
+  return daRelease(r);
+}
+
+// Scompone "1.5.0-beta.1" in { nums:[1,5,0], pre:'beta.1' }.
+function scomponiVersione(v) {
+  const s = String(v).replace(/^v/i, '');
+  const [core, pre] = s.split('-');
+  return { nums: core.split('.').map((n) => parseInt(n, 10) || 0), pre: pre || null };
+}
+
+// true se a e' piu' recente di b. Una versione senza suffisso beta/rc e'
+// sempre piu' recente di una con lo stesso numero ma col suffisso
+// (es. 1.5.0 > 1.5.0-beta.1), cosi' chi ha una beta viene avvisato quando
+// esce la definitiva corrispondente.
 function piuRecente(a, b) {
-  const pa = String(a).split('.').map((n) => parseInt(n, 10) || 0);
-  const pb = String(b).split('.').map((n) => parseInt(n, 10) || 0);
-  for (let i = 0; i < 3; i++) if ((pa[i] || 0) !== (pb[i] || 0)) return (pa[i] || 0) > (pb[i] || 0);
-  return false;
+  const pa = scomponiVersione(a);
+  const pb = scomponiVersione(b);
+  for (let i = 0; i < 3; i++) {
+    const na = pa.nums[i] || 0, nb = pb.nums[i] || 0;
+    if (na !== nb) return na > nb;
+  }
+  if (!pa.pre && pb.pre) return true;
+  if (pa.pre && !pb.pre) return false;
+  if (!pa.pre && !pb.pre) return false;
+  return String(pa.pre).localeCompare(String(pb.pre), undefined, { numeric: true }) > 0;
 }
 
 async function avvisaSeAggiornato() {
-  const r = await ultimaRelease();
+  const s = loadSettings();
+  const r = s.betaTester ? await ultimaReleaseAncheBeta() : await ultimaRelease();
   if (!r || !r.versione || !win) return;
   if (!piuRecente(r.versione, app.getVersion())) return;
   win.webContents.send('aggiornamento', { versione: r.versione, url: r.url, note: r.note, attuale: app.getVersion() });

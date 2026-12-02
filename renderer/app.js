@@ -28,6 +28,7 @@ let customBrowser = ''; // percorso scelto a mano
 let browserOpening = false;
 let saveTimer = null;
 let tutorialVisto = false;
+let betaTester = false;
 
 const STATE_LABEL = {
   idle: ['In attesa', 'pill-idle'],
@@ -91,6 +92,7 @@ function scheduleSave() {
       scrittura: els.scritturaSel.value,
       messages: messageValues(),
       tutorialVisto,
+      betaTester,
     });
   }, 400);
 }
@@ -452,4 +454,11 @@ window.api.onStatus((s) => { status = s; refresh(); });
   sysLog('info', 'Pronto. Dati salvati in: ' + init.dataDir);
   tutorialVisto = !!init.settings.tutorialVisto;
   if (!tutorialVisto) setTimeout(tutApri, 700);
+  betaTester = !!init.settings.betaTester;
+  els.betaTesterChk = $('betaTesterChk');
+  els.betaTesterChk.checked = betaTester;
+  els.betaTesterChk.addEventListener('change', () => {
+    betaTester = els.betaTesterChk.checked;
+    scheduleSave();
+  });
 })();
