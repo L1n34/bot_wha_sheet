@@ -16,6 +16,7 @@ const els = {
   expMsg: $('expMsg'), impMsg: $('impMsg'),
   updBox: $('updBox'), updTesto: $('updTesto'), updNote: $('updNote'), updDopo: $('updDopo'), updVai: $('updVai'), etaText: $('etaText'), endText: $('endText'),
   startBtn: $('startBtn'), testBtn: $('testBtn'), pauseBtn: $('pauseBtn'), stopBtn: $('stopBtn'),
+  checkBtn: $('checkBtn'),
   log: $('log'), clearLog: $('clearLog'), dataBtn: $('dataBtn'), statePill: $('statePill'),
 };
 
@@ -391,6 +392,7 @@ function refresh() {
 
   els.startBtn.disabled = active || !allReady || !hasMsg;
   els.testBtn.disabled = active || !allReady || !hasMsg;
+  els.checkBtn.disabled = active || !allReady;
   els.pauseBtn.disabled = !(state === 'running' || state === 'paused');
   els.pauseBtn.textContent = state === 'paused' ? 'Riprendi' : 'Pausa';
   els.stopBtn.disabled = !(state === 'running' || state === 'paused');
@@ -420,6 +422,11 @@ async function start(test) {
 }
 els.startBtn.addEventListener('click', () => start(false));
 els.testBtn.addEventListener('click', () => start(true));
+els.checkBtn.addEventListener('click', async () => {
+  const r = await window.api.checkReplies();
+  if (!r.ok) sysLog('error', r.error);
+  else sysLog('info', `Controllo risposte avviato su ${r.total} numeri…`);
+});
 els.pauseBtn.addEventListener('click', () => (state === 'paused' ? window.api.resume() : window.api.pause()));
 els.stopBtn.addEventListener('click', () => window.api.stop());
 

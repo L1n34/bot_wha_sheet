@@ -163,6 +163,20 @@ Sotto la barra di avanzamento trovi «Tempo stimato» e «Fine prevista». La st
 - **Stop** ferma l'invio. Quelli già inviati restano segnati. Dopo lo Stop puoi premere di nuovo «Avvia invio» senza chiudere il programma: il bot rimette da solo la selezione nel foglio e riparte dai numeri che mancano.
 - Puoi lasciare la finestra del bot in secondo piano.
 
+## Controllare chi ha risposto
+
+Il bottone **«Controlla risposte»**, nella sezione Invio, scorre la stessa selezione del foglio
+e dice numero per numero, nel Registro, se ha risposto o messo una reazione a un tuo messaggio.
+Non scrive e non invia nulla: apre solo le chat, una alla volta, per leggerle.
+
+- Funziona sulla selezione corrente nel foglio, verde o no: puoi ricontrollare anche numeri già
+  inviati da tempo.
+- Le **reazioni** (le emoji sopra un messaggio) sono la parte più delicata: se WhatsApp ha
+  cambiato qualcosa nella pagina e il bot non riesce a leggerle in modo affidabile, lo scrive
+  chiaramente invece di dire "nessuna reazione" per sbaglio.
+- Il risultato completo resta anche in `risposte.json`, dentro la cartella dati (vedi sotto).
+- Si ferma e riprende con gli stessi tasti **Pausa** e **Stop** dell'invio.
+
 ## Più messaggi a rotazione
 
 Se scrivi più messaggi, il bot li alterna seguendo l'ordine dei numeri nella selezione: al primo numero il messaggio 1, al secondo il 2, e così via. La rotazione va avanti anche se un invio fallisce.
@@ -233,6 +247,7 @@ C:\Users\TUONOME\AppData\Roaming\WhatsApp Bot
 | `fatti.json` | numeri già inviati, evita i doppioni |
 | `errori.log` | problemi avvenuti durante l'invio |
 | `diagnostica.txt` | scritto solo se il bot non trova il secchiello del colore |
+| `risposte.json` | risultato dell'ultimo «Controlla risposte»: chi ha risposto o reagito |
 | `profilo-browser` | sessione del browser, accessi a Google e WhatsApp |
 
 Per ripartire da zero: chiudi il programma, cancella `fatti.json` e togli il verde dalle celle.

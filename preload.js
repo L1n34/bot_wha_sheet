@@ -13,6 +13,7 @@ contextBridge.exposeInMainWorld('api', {
   pickBrowser: () => ipcRenderer.invoke('browser:pick'),
   openBrowser: (o) => ipcRenderer.invoke('browser:open', o),
   start: (o) => ipcRenderer.invoke('run:start', o),
+  checkReplies: () => ipcRenderer.invoke('run:checkReplies'),
   pause: () => ipcRenderer.invoke('run:pause'),
   resume: () => ipcRenderer.invoke('run:resume'),
   stop: () => ipcRenderer.invoke('run:stop'),

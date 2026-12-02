@@ -495,7 +495,12 @@ class Bot {
   saveDone(set) { fs.writeFileSync(path.join(this.dataDir, 'fatti.json'), JSON.stringify([...set], null, 2)); }
 
   // Legge la selezione corrente nel foglio e prepara l'elenco delle celle da lavorare.
-  async readSelection() {
+  // soloDaFare=true (default): salta celle gia' verdi o gia' segnate come
+  // inviate, cioe' il comportamento usato per l'invio vero e proprio.
+  // soloDaFare=false: prende tutti i numeri validi della selezione, verdi
+  // o no, gia' fatti o no - usato dal controllo risposte, che deve poter
+  // ricontrollare anche chi e' gia' stato contattato.
+  async readSelection(soloDaFare = true) {
     if (!this.sheet) throw new Error('Scheda Google Sheet non trovata');
     this.stopped = false;
     this.paused = false;
@@ -534,7 +539,7 @@ class Bot {
             text = await this.readCellText(ref);
           }
           if (!text) { c.skippedEmpty++; continue; }
-          if (matrix && isGreenColor(bg)) { c.skippedGreen++; if (!this.greenSourceRef) { this.greenSourceRef = ref; this.greenSourceColor = toRGB(bg); } continue; }
+          if (soloDaFare && matrix && isGreenColor(bg)) { c.skippedGreen++; if (!this.greenSourceRef) { this.greenSourceRef = ref; this.greenSourceColor = toRGB(bg); } continue; }
           const number = this.normalizeNumber(text);
           if (!number || number.length < 8) {
             c.skippedInvalid++;
@@ -544,7 +549,7 @@ class Bot {
             continue;
           }
           const key = `${gid}:${ref}:${number}`;
-          if (done.has(key)) { c.skippedDone++; continue; }
+          if (soloDaFare && done.has(key)) { c.skippedDone++; continue; }
           todo.push({ ref, number, key });
         }
       }
@@ -606,7 +611,9 @@ class Bot {
     await this.sleep(rnd(250, 600));
   }
 
-  async sendWhatsApp(number, lines) {
+  // Apre la chat di un numero tramite "Nuova chat" + ricerca. Riusato sia per
+  // inviare sia per controllare le risposte, senza scrivere nulla.
+  async openChat(number) {
     const wa = this.wa;
     await wa.bringToFront();
     await wa.keyboard.press('Escape');
@@ -639,6 +646,12 @@ class Bot {
       await wa.locator('[role="listitem"], [role="option"]').first().click({ timeout: 3000 }).catch(() => {});
       opened = await this.composerVisible(4000);
     }
+    return opened;
+  }
+
+  async sendWhatsApp(number, lines) {
+    const wa = this.wa;
+    const opened = await this.openChat(number);
     if (!opened) throw new Error('chat non aperta (numero non trovato su WhatsApp?)');
 
     await wa.locator(COMPOSER).first().click();
@@ -682,6 +695,100 @@ class Bot {
         { timeout: 15000 }
       )
       .catch(() => {});
+  }
+
+  // Guarda la chat gia' aperta e dice se contiene messaggi ricevuti (risposte)
+  // e/o reazioni (emoji) su un messaggio nostro. Le reazioni sono una lettura
+  // del DOM piu' fragile delle altre: se non riesce a leggerle in modo
+  // affidabile, lo dice esplicitamente invece di affermare "nessuna reazione".
+  async leggiStatoChat() {
+    return await this.wa
+      .evaluate(() => {
+        const risposte = document.querySelectorAll('div.message-in').length;
+
+        // le reazioni compaiono come un badge piccolo sovrapposto al messaggio;
+        // il markup esatto cambia spesso tra versioni di WhatsApp Web, quindi
+        // provo piu' selettori alternativi e se non trovo niente non concludo
+        // "zero reazioni" con certezza.
+        const badge = document.querySelectorAll(
+          '[aria-label*="reaz" i], [aria-label*="reaction" i], ' +
+          'span[data-emoji], .reaction-container, [data-icon*="reaction" i]'
+        );
+        let reazioni = 0;
+        let letturaReazioniOk = true;
+        try {
+          for (const b of badge) {
+            const r = b.getBoundingClientRect();
+            if (r.width > 0 && r.height > 0) reazioni++;
+          }
+        } catch (_) {
+          letturaReazioniOk = false;
+        }
+
+        return { risposte, reazioni, letturaReazioniOk };
+      })
+      .catch(() => ({ risposte: 0, reazioni: 0, letturaReazioniOk: false }));
+  }
+
+  // Scorre la lista di numeri (stessa forma di readSelection: {ref, number, key})
+  // e dice per ciascuno se ha risposto o reagito, senza scrivere o inviare nulla.
+  async checkReplies(todo) {
+    this.stopped = false;
+    this.paused = false;
+    this.setState('running');
+    this.setStats({ messageCount: 1, sent: 0, errors: 0 });
+
+    const risultati = [];
+    try {
+      for (let i = 0; i < todo.length; i++) {
+        await this.gate();
+        const { ref, number, key } = todo[i];
+        this.setStats({ current: '+' + number, currentRef: ref, messageIdx: 1 });
+        this.log('info', `${ref}: controllo +${number}`);
+
+        try {
+          const opened = await this.openChat(number);
+          if (!opened) throw new Error('chat non trovata');
+          await this.sleep(rnd(400, 900));
+          const { risposte, reazioni, letturaReazioniOk } = await this.leggiStatoChat();
+
+          const bits = [];
+          if (risposte > 0) bits.push(`${risposte} risposta/e`);
+          if (!letturaReazioniOk) bits.push('reazioni non leggibili');
+          else if (reazioni > 0) bits.push(`${reazioni} reazione/i`);
+
+          if (bits.length) this.log('ok', `${ref}: ${bits.join(', ')}`);
+          else this.log('info', `${ref}: nessuna risposta`);
+
+          risultati.push({
+            ref, number,
+            risposte, reazioni: letturaReazioniOk ? reazioni : null,
+          });
+          this.setStats({ sent: this.stats.sent + 1 });
+        } catch (e) {
+          if (e instanceof StopSignal) throw e;
+          this.log('error', `${ref}: ERRORE - ${e.message}`);
+          this.setStats({ errors: this.stats.errors + 1 });
+          risultati.push({ ref, number, errore: e.message });
+          await this.wa.keyboard.press('Escape').catch(() => {});
+        }
+
+        if (i < todo.length - 1) await this.sleep(rnd(600, 1400));
+      }
+      this.log('ok', `Controllo finito su ${todo.length} numeri.`);
+      this.setStats({ current: '', currentRef: '' });
+      this.setState('finished');
+      return risultati;
+    } catch (e) {
+      if (e instanceof StopSignal) {
+        this.log('warn', 'Controllo fermato.');
+        this.setStats({ current: '', currentRef: '' });
+        this.setState('stopped');
+        return risultati;
+      }
+      this.setState('ready');
+      throw e;
+    }
   }
 
   // ----- pause "umane" -----

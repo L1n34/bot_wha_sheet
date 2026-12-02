@@ -303,6 +303,34 @@ ipcMain.handle('run:start', async (_e, { messages, scrittura, pausa, test }) => 
   }
 });
 
+ipcMain.handle('run:checkReplies', async () => {
+  if (!bot) return { ok: false, error: 'Apri prima il browser.' };
+  if (busy) return { ok: false, error: 'Operazione già in corso.' };
+
+  busy = true;
+  bot.clearStop();
+  try {
+    const st = await bot.status();
+    if (!st.wa || !st.sheet) { busy = false; return { ok: false, error: 'WhatsApp Web e il foglio devono essere pronti (accesso effettuato).' }; }
+    const todo = await bot.readSelection(false);
+    if (!todo.length) { busy = false; return { ok: false, error: 'Nessun numero valido nella selezione.' }; }
+    bot.checkReplies(todo)
+      .then((risultati) => {
+        const path = require('path');
+        const fs = require('fs');
+        const file = path.join(dataDir(), 'risposte.json');
+        try { fs.writeFileSync(file, JSON.stringify(risultati, null, 2)); } catch (_) {}
+      })
+      .catch((e) => bot.log('error', 'Errore nel controllo: ' + e.message))
+      .finally(() => { busy = false; });
+    return { ok: true, total: todo.length };
+  } catch (e) {
+    busy = false;
+    if (e && e.name === 'StopSignal') return { ok: false, error: 'Interrotto.' };
+    return { ok: false, error: e.message };
+  }
+});
+
 ipcMain.handle('run:pause', () => { if (bot) bot.pause(); return true; });
 ipcMain.handle('run:resume', () => { if (bot) bot.resume(); return true; });
 ipcMain.handle('run:stop', () => { if (bot) bot.stop(); return true; });
