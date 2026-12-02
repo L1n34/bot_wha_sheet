@@ -191,17 +191,24 @@ Se scrivi più messaggi, il bot li alterna seguendo l'ordine dei numeri nella se
 
 ## Come si riconosce un invio riuscito
 
-- **Cella verde** = messaggio inviato.
+- **Cella verde** = messaggio inviato a un numero che su WhatsApp non è un contatto salvato (compare solo il numero).
+- **Cella giallo ocra** = messaggio inviato a un numero che su WhatsApp **è già un contatto salvato** (compare un nome, non il numero).
 - Il bot considera inviato un messaggio quando la casella di scrittura di WhatsApp si svuota, cioè quando il testo è davvero partito.
 - **Cella non colorata** dopo l'esecuzione = non inviato. Il motivo è nel Registro e in `errori.log`.
 
+## Contatti mandati per primi
+
+Prima di scrivere a chiunque, il bot fa un giro veloce su tutta la selezione solo per vedere chi è già un contatto salvato (senza scrivere né inviare nulla), poi **invia prima a chi ha già un nome salvato** e dopo a tutti gli altri. Questo giro in più allunga un po' il tempo totale, perché ogni chat viene aperta due volte (una per il controllo, una per l'invio vero).
+
+Con **«Prova con 1»** questo giro viene saltato, per non rallentare la prova: manda al primo numero della selezione così com'è, e lo colora comunque del colore giusto (verde o ocra) in base a cosa trova.
+
 ## Il colore della cella
 
-Il bot usa lo stesso verde che hai già nel foglio: legge il colore di una delle celle già verdi della selezione e cerca quella tinta nella tavolozza del secchiello.
+Il bot usa lo stesso verde (o lo stesso ocra) che hai già nel foglio: legge il colore di una delle celle già colorate della selezione e cerca quella tinta nella tavolozza del secchiello, separatamente per ciascuno dei due colori.
 
-Conviene quindi che nella selezione ci sia **almeno una cella già colorata a mano**, che serve da riferimento. Se non ce n'è nessuna, usa un verde chiaro standard.
+Conviene quindi che nella selezione ci sia **almeno una cella già colorata a mano** per ciascun colore, che serve da riferimento. Se non ce n'è, usa un verde chiaro oppure un giallo ocra standard.
 
-Se il secchiello non si trova, il bot prova a copiare il formato da una cella già verde con `Ctrl+C` e poi `Ctrl+Alt+V`, che incolla solo il formato.
+Se il secchiello non si trova, il bot prova a copiare il formato da una cella già dello stesso colore con `Ctrl+C` e poi `Ctrl+Alt+V`, che incolla solo il formato.
 
 ## Formato dei numeri
 

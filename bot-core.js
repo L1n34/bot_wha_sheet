@@ -67,6 +67,18 @@ function isGreenColor(color) {
   const [r, g, b] = rgb;
   return g > r + 15 && g > b + 15;
 }
+// "giallo ocra" = rosso e verde alti e vicini fra loro, blu nettamente piu' basso
+function isOcraColor(color) {
+  const rgb = toRGB(color);
+  if (!rgb) return false;
+  const [r, g, b] = rgb;
+  return r > b + 40 && g > b + 40 && Math.abs(r - g) < 60 && r > 120;
+}
+// true se la cella e' gia' marcata (verde o ocra): usato per saltarla nei giri successivi
+function isGiaFatta(color) { return isGreenColor(color) || isOcraColor(color); }
+
+const COLORE_VERDE_DEFAULT = [182, 215, 168];
+const COLORE_OCRA_DEFAULT = [191, 144, 0]; // vicino al "giallo scuro 2" della tavolozza di Sheets
 
 function decodeEntities(s) {
   return s
@@ -117,6 +129,8 @@ class Bot {
     this.sendTimes = [];
     this.greenSourceRef = null;
     this.greenSourceColor = null;
+    this.ocraSourceRef = null;
+    this.ocraSourceColor = null;
     fs.mkdirSync(this.dataDir, { recursive: true });
   }
 
@@ -385,7 +399,10 @@ class Bot {
             const c = [+m[1], +m[2], +m[3]];
             if (c[0] === 255 && c[1] === 255 && c[2] === 255) continue;
             colorate++;
-            if (!(c[1] > c[0] + 12 && c[1] > c[2] + 12)) continue;
+            // scarta bianco e grigio chiaro (icone, sfondi), qualunque tonalita' colorata passa:
+            // cosi' il riconoscimento funziona per il verde come per l'ocra o altri colori.
+            const max = Math.max(c[0], c[1], c[2]), min = Math.min(c[0], c[1], c[2]);
+            if (max - min < 20 && max > 190) continue;
             const d = Math.abs(c[0] - t[0]) + Math.abs(c[1] - t[1]) + Math.abs(c[2] - t[2]);
             if (d < bestD) { bestD = d; best = { x: Math.round(cx), y: Math.round(cy) }; }
           }
@@ -414,10 +431,10 @@ class Bot {
       .catch(() => []);
   }
 
-  // Riserva: copia il formato da una cella gia' verde (Ctrl+C, poi Ctrl+Alt+V = incolla solo formato).
-  async paintGreenByFormat(ref) {
-    if (!this.greenSourceRef || this.greenSourceRef === ref) return false;
-    await this.gotoCell(this.greenSourceRef);
+  // Riserva: copia il formato da una cella gia' dello stesso colore (Ctrl+C, poi Ctrl+Alt+V = incolla solo formato).
+  async paintColoreByFormat(ref, sourceRef) {
+    if (!sourceRef || sourceRef === ref) return false;
+    await this.gotoCell(sourceRef);
     await this.sheet.keyboard.press(`${MOD}+c`);
     await this.sleep(500);
     await this.gotoCell(ref);
@@ -426,11 +443,17 @@ class Bot {
     await this.sheet.keyboard.press('Escape').catch(() => {});
     return true;
   }
+  // compatibilita'
+  async paintGreenByFormat(ref) { return this.paintColoreByFormat(ref, this.greenSourceRef); }
 
-  async paintGreen(ref) {
+  // colore: 'verde' (invio normale) oppure 'ocra' (il numero e' un contatto salvato su WhatsApp).
+  async paintColore(ref, colore) {
     await this.gotoCell(ref);
-    // uso lo stesso verde delle celle gia' colorate nel foglio, se l'ho letto
-    const target = this.greenSourceColor || [182, 215, 168];
+    // uso lo stesso colore delle celle gia' marcate nel foglio, se l'ho letto, altrimenti un default
+    const target = colore === 'ocra'
+      ? (this.ocraSourceColor || COLORE_OCRA_DEFAULT)
+      : (this.greenSourceColor || COLORE_VERDE_DEFAULT);
+    const sourceRef = colore === 'ocra' ? this.ocraSourceRef : this.greenSourceRef;
 
     let btn = await this.findFillButton();
     if (!btn && (await this.openOverflow())) btn = await this.findFillButton();
@@ -447,8 +470,8 @@ class Bot {
       this.log('warn', 'secchiello trovato ma tavolozza non riconosciuta, provo col copia-formato');
     }
 
-    if (await this.paintGreenByFormat(ref)) {
-      if ((await this.cellIsGreen(ref)) === true) return;
+    if (await this.paintColoreByFormat(ref, sourceRef)) {
+      if ((await this.cellIsColore(ref, colore)) === true) return;
     }
 
     const barra = (await this.dumpToolbar()) || [];
@@ -462,13 +485,17 @@ class Bot {
     this.log('warn', 'Diagnostica salvata in diagnostica.txt (pulsante «Cartella dati»). Pulsanti visti: ' + barra.length);
     throw new Error('non trovo il secchiello del colore (il foglio e\' in sola lettura?)');
   }
+  // compatibilita'
+  async paintGreen(ref) { return this.paintColore(ref, 'verde'); }
 
-  async cellIsGreen(ref) {
+  async cellIsColore(ref, colore) {
     await this.gotoCell(ref);
     const m = await this.copySelectionAsMatrix();
     if (!m || !m[0] || !m[0][0]) return null;
-    return isGreenColor(m[0][0].bg);
+    return colore === 'ocra' ? isOcraColor(m[0][0].bg) : isGreenColor(m[0][0].bg);
   }
+  // compatibilita'
+  async cellIsGreen(ref) { return this.cellIsColore(ref, 'verde'); }
 
   // Il numero deve avere il prefisso internazionale: +39... oppure 0039...
   // Senza prefisso non si invia: nessun prefisso viene aggiunto da solo.
@@ -539,7 +566,12 @@ class Bot {
             text = await this.readCellText(ref);
           }
           if (!text) { c.skippedEmpty++; continue; }
-          if (soloDaFare && matrix && isGreenColor(bg)) { c.skippedGreen++; if (!this.greenSourceRef) { this.greenSourceRef = ref; this.greenSourceColor = toRGB(bg); } continue; }
+          if (soloDaFare && matrix && isGiaFatta(bg)) {
+            c.skippedGreen++;
+            if (isOcraColor(bg)) { if (!this.ocraSourceRef) { this.ocraSourceRef = ref; this.ocraSourceColor = toRGB(bg); } }
+            else if (!this.greenSourceRef) { this.greenSourceRef = ref; this.greenSourceColor = toRGB(bg); }
+            continue;
+          }
           const number = this.normalizeNumber(text);
           if (!number || number.length < 8) {
             c.skippedInvalid++;
@@ -649,10 +681,67 @@ class Bot {
     return opened;
   }
 
+  // Legge il nome mostrato in cima alla chat aperta (il titolo dell'intestazione).
+  // Markup fragile (cambia tra versioni di WhatsApp Web): se non lo trova torna null.
+  async leggiNomeChat() {
+    return await this.wa
+      .evaluate(() => {
+        const header = document.querySelector('header');
+        if (!header) return null;
+        const span = header.querySelector('span[title]');
+        const t = span ? (span.getAttribute('title') || span.textContent || '').trim() : '';
+        return t || null;
+      })
+      .catch(() => null);
+  }
+
+  // true se il nome mostrato in cima alla chat e' un contatto salvato (un nome vero),
+  // false se e' solo il numero stesso mostrato formattato, null se non determinabile.
+  eContatto(nome, numero) {
+    if (!nome) return null;
+    const soloCifre = nome.replace(/[^\d]/g, '');
+    const cifreNumero = String(numero).replace(/[^\d]/g, '');
+    if (soloCifre.length >= 6 && cifreNumero.slice(-soloCifre.length) === soloCifre) return false;
+    return true;
+  }
+
+  // Apre ogni chat della lista solo per vedere se il numero e' gia' un contatto
+  // salvato su WhatsApp (nome vero in cima alla chat) o solo un numero senza nome,
+  // senza scrivere ne' inviare nulla. Ritorna una Map key -> true/false/null.
+  async identificaContatti(todo) {
+    this.stopped = false;
+    this.paused = false;
+    this.setState('running');
+    this.log('info', `Controllo chi e' gia' un contatto salvato (${todo.length} numeri)...`);
+
+    const mappa = new Map();
+    for (let i = 0; i < todo.length; i++) {
+      await this.gate();
+      const { ref, number, key } = todo[i];
+      this.setStats({ current: '+' + number, currentRef: ref });
+      try {
+        const opened = await this.openChat(number);
+        if (!opened) { mappa.set(key, null); continue; }
+        await this.sleep(rnd(250, 500));
+        const nome = await this.leggiNomeChat();
+        mappa.set(key, this.eContatto(nome, number));
+      } catch (e) {
+        if (e instanceof StopSignal) throw e;
+        mappa.set(key, null);
+      }
+    }
+    const nContatti = [...mappa.values()].filter((v) => v === true).length;
+    this.log('info', `Contatti gia' salvati: ${nContatti} su ${todo.length}. Quelli vanno prima.`);
+    return mappa;
+  }
+
+  // Ritorna true/false/null a seconda che il numero risulti un contatto salvato
+  // (letto dal nome in cima alla chat appena aperta), usato per scegliere il colore.
   async sendWhatsApp(number, lines) {
     const wa = this.wa;
     const opened = await this.openChat(number);
     if (!opened) throw new Error('chat non aperta (numero non trovato su WhatsApp?)');
+    const contatto = this.eContatto(await this.leggiNomeChat(), number);
 
     await wa.locator(COMPOSER).first().click();
     await this.typeLines(lines);
@@ -695,6 +784,8 @@ class Bot {
         { timeout: 15000 }
       )
       .catch(() => {});
+
+    return contatto;
   }
 
   // Guarda la chat gia' aperta e dice se contiene messaggi ricevuti (risposte)
@@ -843,6 +934,17 @@ class Bot {
     const errLog = path.join(this.dataDir, 'errori.log');
 
     try {
+      // Nell'invio pieno, prima di scrivere a chiunque, un giro veloce per vedere chi e'
+      // gia' un contatto salvato: quelli vanno mandati per primi. Nel test veloce
+      // ("Prova con 1") si salta: rallenterebbe la prova senza utilita'.
+      if (limit === Infinity && todo.length > 1) {
+        const contattiMap = await this.identificaContatti(todo);
+        const contatti = todo.filter((t) => contattiMap.get(t.key) === true);
+        const altri = todo.filter((t) => contattiMap.get(t.key) !== true);
+        todo = contatti.concat(altri);
+        this.setState('running');
+      }
+
       for (let i = 0; i < todo.length && sent < limit; i++) {
         await this.gate();
         const { ref, number, key } = todo[i];
@@ -856,9 +958,10 @@ class Bot {
         this.log('info', `${ref}: invio a +${number} (messaggio ${msgIdx + 1}/${msgs.length})`);
 
         let ok = false;
+        let contatto = null;
         const tInvio = Date.now();
         try {
-          await this.sendWhatsApp(number, msgs[msgIdx]);
+          contatto = await this.sendWhatsApp(number, msgs[msgIdx]);
           done.add(key);
           this.saveDone(done);
           sent++;
@@ -875,11 +978,12 @@ class Bot {
         if (this.sendTimes.length > 20) this.sendTimes.shift();
 
         if (ok) {
+          const colore = contatto === true ? 'ocra' : 'verde';
           try {
-            await this.paintGreen(ref);
-            const green = await this.cellIsGreen(ref);
-            if (green === false) throw new Error('la cella non risulta verde dopo la colorazione');
-            this.log('ok', `${ref}: inviato e colorato`);
+            await this.paintColore(ref, colore);
+            const fatto = await this.cellIsColore(ref, colore);
+            if (fatto === false) throw new Error(`la cella non risulta ${colore} dopo la colorazione`);
+            this.log('ok', `${ref}: inviato e colorato (${colore}${contatto === true ? ', contatto' : ''})`);
           } catch (e) {
             if (e instanceof StopSignal) throw e;
             this.log('warn', `${ref}: messaggio inviato ma colorazione fallita - ${e.message}`);
