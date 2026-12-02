@@ -169,6 +169,10 @@ Il bottone **«Controlla risposte»**, nella sezione Invio, scorre la stessa sel
 e dice numero per numero, nel Registro, se ha risposto o messo una reazione a un tuo messaggio.
 Non scrive e non invia nulla: apre solo le chat, una alla volta, per leggerle.
 
+- Mentre scorre, controlla anche chi è già un **contatto salvato** su WhatsApp, e colora subito
+  quelle celle di **giallo ocra** — senza inviare niente e senza segnarle come già fatte: quando
+  poi lancerai l'invio vero, quei numeri verranno comunque contattati normalmente (e mandati
+  prima, come spiegato sopra).
 - Funziona sulla selezione corrente nel foglio, verde o no: puoi ricontrollare anche numeri già
   inviati da tempo.
 - Le **reazioni** (le emoji sopra un messaggio) sono la parte più delicata: se WhatsApp ha

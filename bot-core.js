@@ -74,9 +74,6 @@ function isOcraColor(color) {
   const [r, g, b] = rgb;
   return r > b + 40 && g > b + 40 && Math.abs(r - g) < 60 && r > 120;
 }
-// true se la cella e' gia' marcata (verde o ocra): usato per saltarla nei giri successivi
-function isGiaFatta(color) { return isGreenColor(color) || isOcraColor(color); }
-
 const COLORE_VERDE_DEFAULT = [182, 215, 168];
 const COLORE_OCRA_DEFAULT = [191, 144, 0]; // vicino al "giallo scuro 2" della tavolozza di Sheets
 
@@ -566,11 +563,19 @@ class Bot {
             text = await this.readCellText(ref);
           }
           if (!text) { c.skippedEmpty++; continue; }
-          if (soloDaFare && matrix && isGiaFatta(bg)) {
+          // Verde = messaggio gia' partito: si salta, come prima. L'ocra invece significa solo
+          // "e' un contatto gia' individuato" (puo' arrivare anche da «Controlla risposte» senza
+          // aver scritto nulla): non va saltato qui, altrimenti un invio vero non partirebbe mai
+          // per chi e' gia' stato marcato come contatto. Se il messaggio era gia' stato inviato
+          // davvero, a saltarlo ci pensa comunque il registro «done» qui sotto.
+          if (soloDaFare && matrix && isGreenColor(bg)) {
             c.skippedGreen++;
-            if (isOcraColor(bg)) { if (!this.ocraSourceRef) { this.ocraSourceRef = ref; this.ocraSourceColor = toRGB(bg); } }
-            else if (!this.greenSourceRef) { this.greenSourceRef = ref; this.greenSourceColor = toRGB(bg); }
+            if (!this.greenSourceRef) { this.greenSourceRef = ref; this.greenSourceColor = toRGB(bg); }
             continue;
+          }
+          if (matrix && isOcraColor(bg) && !this.ocraSourceRef) {
+            this.ocraSourceRef = ref;
+            this.ocraSourceColor = toRGB(bg);
           }
           const number = this.normalizeNumber(text);
           if (!number || number.length < 8) {
@@ -823,6 +828,9 @@ class Bot {
 
   // Scorre la lista di numeri (stessa forma di readSelection: {ref, number, key})
   // e dice per ciascuno se ha risposto o reagito, senza scrivere o inviare nulla.
+  // Ne approfitta anche per vedere chi e' gia' un contatto salvato e colorare la
+  // cella di ocra: solo il controllo e il colore, nessun messaggio parte e nessuna
+  // cella viene segnata come "gia' inviata" nel registro.
   async checkReplies(todo) {
     this.stopped = false;
     this.paused = false;
@@ -842,17 +850,28 @@ class Bot {
           if (!opened) throw new Error('chat non trovata');
           await this.sleep(rnd(400, 900));
           const { risposte, reazioni, letturaReazioniOk } = await this.leggiStatoChat();
+          const contatto = this.eContatto(await this.leggiNomeChat(), number);
 
           const bits = [];
           if (risposte > 0) bits.push(`${risposte} risposta/e`);
           if (!letturaReazioniOk) bits.push('reazioni non leggibili');
           else if (reazioni > 0) bits.push(`${reazioni} reazione/i`);
+          if (contatto === true) bits.push('contatto salvato');
 
           if (bits.length) this.log('ok', `${ref}: ${bits.join(', ')}`);
           else this.log('info', `${ref}: nessuna risposta`);
 
+          if (contatto === true) {
+            try {
+              await this.paintColore(ref, 'ocra');
+            } catch (e) {
+              if (e instanceof StopSignal) throw e;
+              this.log('warn', `${ref}: contatto riconosciuto ma colorazione fallita - ${e.message}`);
+            }
+          }
+
           risultati.push({
-            ref, number,
+            ref, number, contatto,
             risposte, reazioni: letturaReazioniOk ? reazioni : null,
           });
           this.setStats({ sent: this.stats.sent + 1 });
