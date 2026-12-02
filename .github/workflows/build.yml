@@ -5,6 +5,11 @@ on:
   push:
     tags: ['v*']
   workflow_dispatch:
+    inputs:
+      prerelease:
+        description: 'Pubblica come beta (non appare nell_aggiornamento automatico)'
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -71,9 +76,14 @@ jobs:
           if [ "$TAG" = "main" ]; then
             TAG="v$(node -p "require('./package.json').version")"
           fi
+          PRE=""
+          if [ "${{ inputs.prerelease }}" = "true" ] || [[ "$TAG" == *-beta* ]] || [[ "$TAG" == *-rc* ]]; then
+            PRE="--prerelease"
+          fi
           ls -la pacchetti/*/*
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" pacchetti/*/* --clobber
+            if [ -n "$PRE" ]; then gh release edit "$TAG" --prerelease; fi
           else
-            gh release create "$TAG" pacchetti/*/* --title "$TAG" --notes-file .github/release-notes.md
+            gh release create "$TAG" pacchetti/*/* --title "$TAG" --notes-file .github/release-notes.md $PRE
           fi
