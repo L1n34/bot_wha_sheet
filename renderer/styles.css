@@ -68,6 +68,7 @@ input:focus, select:focus, textarea:focus { border-color: var(--green-d); }
 textarea { resize: vertical; min-height: 74px; }
 .row { display: flex; gap: 8px; }
 .row select { flex: 1; }
+textarea.numeri { min-height: 120px; font-family: Consolas, "Cascadia Mono", monospace; font-size: 13px; }
 
 .btn {
   border: 1px solid var(--line); background: var(--panel-2); color: var(--text); border-radius: 9px;
@@ -192,3 +193,13 @@ textarea { resize: vertical; min-height: 74px; }
   margin: 14px 0 4px; font-size: 12px; color: var(--muted); cursor: pointer;
 }
 .beta-switch input { margin-top: 2px; accent-color: var(--green-d); cursor: pointer; }
+
+/* avviso "in attesa della selezione nel foglio" */
+.waitsheet {
+  position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%);
+  z-index: 55; max-width: 520px; width: calc(100% - 40px);
+  background: #16181d; border: 1px solid var(--amber); border-radius: 12px;
+  padding: 14px 18px; box-shadow: 0 18px 50px rgba(0,0,0,.55);
+}
+.waitsheet p { margin: 0 0 10px; font-size: 13px; color: var(--text); }
+.waitsheet[hidden] { display: none; }

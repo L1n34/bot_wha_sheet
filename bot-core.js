@@ -1,6 +1,7 @@
 'use strict';
-// Logica del bot: legge i numeri selezionati nel Google Sheet, scrive su WhatsApp Web, colora le celle.
-// Si collega a un browser Chromium già aperto (porta di debug) con le schede Google Sheet e WhatsApp Web.
+// Logica del bot: legge una lista di righe (numeri, link di gruppo, link a Google Sheet),
+// scrive su WhatsApp Web, e per le righe "foglio" legge anche le celle del Google Sheet indicato.
+// Si collega a un browser Chromium già aperto (porta di debug).
 
 const { chromium } = require('playwright-core');
 const fs = require('fs');
@@ -107,6 +108,39 @@ function parseHtmlTable(html) {
 const NAME_BOX = 'input.waffle-name-box, #t-name-box input';
 const COMPOSER = 'footer [contenteditable="true"]';
 
+// ---------- riconoscimento del tipo di riga ----------
+const RE_SHEET = /^https:\/\/docs\.google\.com\/spreadsheets\/[^\s]+/i;
+const RE_GROUP = /^https:\/\/chat\.whatsapp\.com\/[^\s]+/i;
+
+// Il numero deve avere il prefisso internazionale: +39... oppure 0039...
+// Senza prefisso non si invia: nessun prefisso viene aggiunto da solo.
+function normalizeNumber(raw) {
+  const s = String(raw || '').replace(/[^\d+]/g, '');
+  if (s.startsWith('+')) return s.slice(1).replace(/\D/g, '');
+  if (s.startsWith('00')) return s.slice(2).replace(/\D/g, '');
+  return '';
+}
+
+// Spiega perche' un numero non va bene, per scriverlo nel registro.
+function motivoNumero(raw) {
+  const t = String(raw || '').trim();
+  if (!t.replace(/\D/g, '')) return "non e' un numero";
+  const s = t.replace(/[^\d+]/g, '');
+  if (!s.startsWith('+') && !s.startsWith('00')) return 'manca il prefisso internazionale (scrivi +39 ... oppure 0039 ...)';
+  return 'numero troppo corto';
+}
+
+// Classifica una riga della lista: 'sheet' | 'gruppo' | 'numero' | 'invalido' | 'vuoto'.
+function classificaRiga(raw) {
+  const t = String(raw || '').trim();
+  if (!t) return { tipo: 'vuoto' };
+  if (RE_SHEET.test(t)) return { tipo: 'sheet', url: t.match(RE_SHEET)[0] };
+  if (RE_GROUP.test(t)) return { tipo: 'gruppo', url: t.match(RE_GROUP)[0] };
+  const numero = normalizeNumber(t);
+  if (numero && numero.length >= 8) return { tipo: 'numero', numero };
+  return { tipo: 'invalido', motivo: motivoNumero(t) };
+}
+
 class Bot {
   constructor(opts = {}) {
     this.dataDir = opts.dataDir || process.cwd();
@@ -114,13 +148,13 @@ class Bot {
     this.onLog = opts.onLog || (() => {});
     this.onStats = opts.onStats || (() => {});
     this.onState = opts.onState || (() => {});
+    this.onWaitSheet = opts.onWaitSheet || (() => {}); // chiamato quando serve "Continua" per un foglio
     this.state = 'idle';
     this.stats = this._emptyStats();
     this.paused = false;
     this.stopped = false;
     this.browser = null;
     this.context = null;
-    this.sheet = null;
     this.wa = null;
     this.nextLongBreakAt = 0;
     this.sendTimes = [];
@@ -128,6 +162,7 @@ class Bot {
     this.greenSourceColor = null;
     this.ocraSourceRef = null;
     this.ocraSourceColor = null;
+    this.sheetContinue = null; // resolver della Promise che sblocca una riga "foglio" in attesa
     fs.mkdirSync(this.dataDir, { recursive: true });
   }
 
@@ -157,12 +192,10 @@ class Bot {
   }
 
   // ----- stima dei tempi -----
-  // durata media di un invio: misurata sugli invii gia' fatti, altrimenti stima iniziale
   avgSendMs() {
     if (!this.sendTimes.length) return this.cfg.scrittura === 'incolla' ? 8000 : 14000;
     return this.sendTimes.reduce((a, b) => a + b, 0) / this.sendTimes.length;
   }
-  // durata media della pausa fra due contatti, calcolata dalle impostazioni
   avgPauseMs() {
     const c = this.cfg;
     const base = (c.delayMinSec + c.delayMaxSec) / 2;
@@ -171,7 +204,6 @@ class Bot {
     const lunga = ogni > 0 ? (((c.longBreakMinMin + c.longBreakMaxMin) / 2) * 60) / ogni : 0;
     return (base + extra + lunga) * 1000;
   }
-  // tempo stimato per n contatti ancora da fare (invii + pause fra uno e l'altro)
   estRemainingMs(n) {
     if (n <= 0) return 0;
     return n * this.avgSendMs() + (n - 1) * this.avgPauseMs();
@@ -180,10 +212,17 @@ class Bot {
   // ----- controllo -----
   pause() { if (this.state === 'running') { this.paused = true; this.setState('paused'); this.log('info', 'Pausa richiesta: si ferma dopo il messaggio in corso.'); } }
   resume() { if (this.paused) { this.paused = false; this.setState('running'); this.log('info', 'Ripreso.'); } }
-  stop() { this.stopped = true; this.paused = false; }
+  stop() {
+    this.stopped = true; this.paused = false;
+    if (this.sheetContinue) { this.sheetContinue(); this.sheetContinue = null; }
+  }
   clearStop() { this.stopped = false; this.paused = false; }
 
-  // attesa non sospendibile (dentro un invio): controlla solo lo stop
+  // chiamata dalla UI quando l'utente ha selezionato il range nel foglio e preme "Continua"
+  confermaSelezioneFoglio() {
+    if (this.sheetContinue) { this.sheetContinue(); this.sheetContinue = null; }
+  }
+
   async sleep(ms) {
     const end = Date.now() + ms;
     while (Date.now() < end) {
@@ -193,7 +232,6 @@ class Bot {
     if (this.stopped) throw new StopSignal();
   }
 
-  // attesa tra un contatto e il successivo: si può mettere in pausa
   async idle(ms) {
     let end = Date.now() + ms;
     this.setStats({ nextAt: end });
@@ -219,6 +257,14 @@ class Bot {
     }
   }
 
+  // aspetta che l'utente prema "Continua" dopo aver selezionato il range nel foglio
+  async aspettaContinua(ref) {
+    this.onWaitSheet({ waiting: true, ref });
+    await new Promise((resolve) => { this.sheetContinue = resolve; });
+    this.onWaitSheet({ waiting: false, ref });
+    if (this.stopped) throw new StopSignal();
+  }
+
   // ----- collegamento al browser -----
   async connect(timeout = 2000) {
     if (this.browser && this.browser.isConnected()) return true;
@@ -229,7 +275,7 @@ class Bot {
       return false;
     }
     this.browser.on('disconnected', () => {
-      this.browser = null; this.context = null; this.sheet = null; this.wa = null;
+      this.browser = null; this.context = null; this.wa = null;
     });
     this.context = this.browser.contexts()[0];
     await this.context
@@ -239,57 +285,66 @@ class Bot {
   }
 
   async status() {
-    const s = { browser: false, wa: false, sheet: false };
+    const s = { browser: false, wa: false };
     if (!this.browser || !this.browser.isConnected()) return s;
     s.browser = true;
     try {
       const pages = this.context.pages();
-      this.sheet = pages.find((p) => p.url().includes('docs.google.com/spreadsheets')) || null;
       this.wa = pages.find((p) => p.url().includes('web.whatsapp.com')) || null;
       if (this.wa) s.wa = (await this.wa.locator('#pane-side, [data-icon="new-chat-outline"]').count()) > 0;
-      if (this.sheet) s.sheet = (await this.sheet.locator(NAME_BOX).count()) > 0;
     } catch { /* pagina in caricamento */ }
     return s;
   }
 
   async disconnect() {
     try { if (this.browser) await this.browser.close(); } catch { /* già chiuso */ }
-    this.browser = null; this.context = null; this.sheet = null; this.wa = null;
+    this.browser = null; this.context = null; this.wa = null;
   }
 
-  // ----- Google Sheets -----
-  async gotoCell(ref) {
-    await this.sheet.bringToFront();
-    const nameBox = this.sheet.locator(NAME_BOX).first();
+  // ----- Google Sheets (per le righe di tipo "sheet") -----
+
+  // trova una tab già aperta su quell'url, altrimenti ne apre una nuova
+  async apriOTrovaFoglio(url) {
+    const pages = this.context.pages();
+    let p = pages.find((pg) => pg.url().startsWith(url.split('/edit')[0]));
+    if (!p) {
+      p = await this.context.newPage();
+      await p.goto(url, { waitUntil: 'domcontentloaded', timeout: 30000 }).catch(() => {});
+    }
+    await p.bringToFront();
+    return p;
+  }
+
+  async gotoCell(sheet, ref) {
+    await sheet.bringToFront();
+    const nameBox = sheet.locator(NAME_BOX).first();
     for (let tentativo = 0; tentativo < 2; tentativo++) {
       await nameBox.click({ timeout: 10000 });
       await this.sleep(150);
-      await this.sheet.keyboard.press(`${MOD}+a`);
-      await this.sheet.keyboard.type(ref);
-      await this.sheet.keyboard.press('Enter');
+      await sheet.keyboard.press(`${MOD}+a`);
+      await sheet.keyboard.type(ref);
+      await sheet.keyboard.press('Enter');
       await this.sleep(500);
-      // controllo che il foglio sia davvero sulla cella chiesta
       const ora = (await nameBox.inputValue({ timeout: 4000 }).catch(() => null));
-      if (ora === null) return; // non riesco a leggerla: vado avanti comunque
+      if (ora === null) return;
       const v = ora.toUpperCase().replace(/\$/g, '');
       if (v === ref.toUpperCase() || v.startsWith(ref.toUpperCase().split(':')[0])) return;
     }
     throw new Error(`non riesco a spostarmi sulla cella ${ref} nel foglio`);
   }
 
-  async readCellText(ref) {
-    await this.gotoCell(ref);
-    const bar = this.sheet.locator('#t-formula-bar-input .cell-input, #t-formula-bar-input').first();
+  async readCellText(sheet, ref) {
+    await this.gotoCell(sheet, ref);
+    const bar = sheet.locator('#t-formula-bar-input .cell-input, #t-formula-bar-input').first();
     return ((await bar.innerText({ timeout: 5000 })) || '').trim();
   }
 
-  // copia la selezione e legge l'HTML dagli appunti (valori + colori di sfondo); null se non disponibile
-  async copySelectionAsMatrix() {
+  async copySelectionAsMatrix(sheet) {
     try {
-      await this.sheet.bringToFront();
-      await this.sheet.keyboard.press(`${MOD}+c`);
+      await sheet.bringToFront();
+      await sheet.keyboard.press(`${MOD}+c`);
       await this.sleep(700);
-      const html = await this.sheet.evaluate(async () => {
+      const html = await sheet.evaluate(async () => {
         const items = await navigator.clipboard.read();
         for (const it of items) {
           if (it.types.includes('text/html')) return await (await it.getType('text/html')).text();
@@ -304,17 +359,15 @@ class Bot {
     }
   }
 
-  async selectionRange() {
-    await this.sheet.bringToFront();
-    const nameBox = this.sheet.locator(NAME_BOX).first();
+  async selectionRange(sheet) {
+    await sheet.bringToFront();
+    const nameBox = sheet.locator(NAME_BOX).first();
     return parseRange(await nameBox.inputValue({ timeout: 10000 }));
   }
 
   // ----- colorazione della cella -----
-  // Trova il secchiello "Colore riempimento" leggendo gli attributi dentro la pagina:
-  // niente selettori CSS, cosi' funziona con qualsiasi lingua e qualsiasi browser.
-  async findFillButton() {
-    return await this.sheet
+  async findFillButton(sheet) {
+    return await sheet
       .evaluate(() => {
         const re = /riempimento|fill ?color|relleno|remplissage|llfarbe|preenchimento|achtergrondkleur/i;
         const candidati = [];
@@ -324,12 +377,9 @@ class Bot {
           if (!re.test(txt) && !/fillcolor/i.test(id)) continue;
           const r = e.getBoundingClientRect();
           if (r.width < 8 || r.height < 8) continue;
-          // scarto gli elementi del tutto fuori schermo, ma non quelli parzialmente coperti
           if (r.bottom <= 0 || r.top >= window.innerHeight) continue;
           const cx = Math.round(r.left + r.width / 2);
           const cy = Math.round(r.top + r.height / 2);
-          // controllo che il punto centrale sia davvero cliccabile: se lo copre un popup, elementFromPoint restituisce
-          // un figlio di quel popup, non del bottone. Preferisco quello davvero cliccabile ora.
           let cliccabile = false;
           try {
             const top = document.elementFromPoint(cx, cy);
@@ -338,20 +388,16 @@ class Bot {
           candidati.push({ x: cx, y: cy, cliccabile, top: r.top });
         }
         if (!candidati.length) return null;
-        // preferisco un candidato cliccabile; tra pari scelgo quello piu' in basso (nel popup overflow aperto).
         candidati.sort((a, b) => (b.cliccabile - a.cliccabile) || (b.top - a.top));
         return { x: candidati[0].x, y: candidati[0].y };
       })
       .catch(() => null);
   }
 
-  // Apre il menu "Altro" della barra, se il secchiello e' nascosto perche' la finestra e' stretta.
-  async openOverflow() {
-    const p = await this.sheet
+  async openOverflow(sheet) {
+    const p = await sheet
       .evaluate(() => {
         const re = /^(altro|more|m.s|plus|mehr)$|altre opzioni|more items|altri elementi|overflow/i;
-        // limite dinamico: la toolbar di Sheets sta sempre nella meta' alta della finestra,
-        // ma con barre dei preferiti o zoom browser puo' arrivare oltre 320 px.
         const yMax = Math.max(320, window.innerHeight * 0.5);
         for (const e of document.querySelectorAll('[role="button"],button')) {
           const txt = (e.id || '') + ' ' + (e.getAttribute('aria-label') || '') + ' ' + (e.getAttribute('data-tooltip') || '');
@@ -364,22 +410,20 @@ class Bot {
       })
       .catch(() => null);
     if (!p) return false;
-    await this.sheet.mouse.click(p.x, p.y);
+    await sheet.mouse.click(p.x, p.y);
     await this.sleep(600);
     return true;
   }
 
   // Nella tavolozza aperta sotto il secchiello cerca la pastiglia del colore voluto.
-  // Cerca per colore, non per nome, e resta vicino al pulsante per non pescare altri verdi della pagina.
-  async findSwatch(btn, target) {
-    return await this.sheet
+  // Cerca per colore, non per nome, e resta vicino al pulsante per non pescare altri colori della pagina.
+  async findSwatch(sheet, btn, target) {
+    return await sheet
       .evaluate(
         ({ b, t }) => {
           let best = null;
           let bestD = 1e9;
           let colorate = 0;
-          // limiti permissivi: con zoom del browser o schermi piccoli la tavolozza puo' essere piu' lontana
-          // dal bottone cliccato, e le pastiglie leggermente piu' grandi.
           const distMaxY = Math.max(640, window.innerHeight * 0.85);
           const distMaxX = Math.max(560, window.innerWidth * 0.6);
           for (const e of document.querySelectorAll('div,span,td,li,button')) {
@@ -410,9 +454,8 @@ class Bot {
       .catch(() => null);
   }
 
-  // Elenca i pulsanti della barra: serve se proprio non si trova il secchiello.
-  async dumpToolbar() {
-    return await this.sheet
+  async dumpToolbar(sheet) {
+    return await sheet
       .evaluate(() => {
         const out = [];
         const yMax = Math.max(320, window.innerHeight * 0.5);
@@ -429,49 +472,48 @@ class Bot {
   }
 
   // Riserva: copia il formato da una cella gia' dello stesso colore (Ctrl+C, poi Ctrl+Alt+V = incolla solo formato).
-  async paintColoreByFormat(ref, sourceRef) {
+  async paintColoreByFormat(sheet, ref, sourceRef) {
     if (!sourceRef || sourceRef === ref) return false;
-    await this.gotoCell(sourceRef);
-    await this.sheet.keyboard.press(`${MOD}+c`);
+    await this.gotoCell(sheet, sourceRef);
+    await sheet.keyboard.press(`${MOD}+c`);
     await this.sleep(500);
-    await this.gotoCell(ref);
-    await this.sheet.keyboard.press(`${MOD}+Alt+v`);
+    await this.gotoCell(sheet, ref);
+    await sheet.keyboard.press(`${MOD}+Alt+v`);
     await this.sleep(800);
-    await this.sheet.keyboard.press('Escape').catch(() => {});
+    await sheet.keyboard.press('Escape').catch(() => {});
     return true;
   }
   // compatibilita'
-  async paintGreenByFormat(ref) { return this.paintColoreByFormat(ref, this.greenSourceRef); }
+  async paintGreenByFormat(sheet, ref) { return this.paintColoreByFormat(sheet, ref, this.greenSourceRef); }
 
   // colore: 'verde' (invio normale) oppure 'ocra' (il numero e' un contatto salvato su WhatsApp).
-  async paintColore(ref, colore) {
-    await this.gotoCell(ref);
-    // uso lo stesso colore delle celle gia' marcate nel foglio, se l'ho letto, altrimenti un default
+  async paintColore(sheet, ref, colore) {
+    await this.gotoCell(sheet, ref);
     const target = colore === 'ocra'
       ? (this.ocraSourceColor || COLORE_OCRA_DEFAULT)
       : (this.greenSourceColor || COLORE_VERDE_DEFAULT);
     const sourceRef = colore === 'ocra' ? this.ocraSourceRef : this.greenSourceRef;
 
-    let btn = await this.findFillButton();
-    if (!btn && (await this.openOverflow())) btn = await this.findFillButton();
+    let btn = await this.findFillButton(sheet);
+    if (!btn && (await this.openOverflow(sheet))) btn = await this.findFillButton(sheet);
     if (btn) {
-      await this.sheet.mouse.click(btn.x, btn.y);
+      await sheet.mouse.click(btn.x, btn.y);
       await this.sleep(700);
-      const sw = await this.findSwatch(btn, target);
+      const sw = await this.findSwatch(sheet, btn, target);
       if (sw) {
-        await this.sheet.mouse.click(sw.x, sw.y);
+        await sheet.mouse.click(sw.x, sw.y);
         await this.sleep(700);
         return;
       }
-      await this.sheet.keyboard.press('Escape').catch(() => {});
+      await sheet.keyboard.press('Escape').catch(() => {});
       this.log('warn', 'secchiello trovato ma tavolozza non riconosciuta, provo col copia-formato');
     }
 
-    if (await this.paintColoreByFormat(ref, sourceRef)) {
-      if ((await this.cellIsColore(ref, colore)) === true) return;
+    if (await this.paintColoreByFormat(sheet, ref, sourceRef)) {
+      if ((await this.cellIsColore(sheet, ref, colore)) === true) return;
     }
 
-    const barra = (await this.dumpToolbar()) || [];
+    const barra = (await this.dumpToolbar(sheet)) || [];
     try {
       fs.writeFileSync(
         path.join(this.dataDir, 'diagnostica.txt'),
@@ -483,34 +525,16 @@ class Bot {
     throw new Error('non trovo il secchiello del colore (il foglio e\' in sola lettura?)');
   }
   // compatibilita'
-  async paintGreen(ref) { return this.paintColore(ref, 'verde'); }
+  async paintGreen(sheet, ref) { return this.paintColore(sheet, ref, 'verde'); }
 
-  async cellIsColore(ref, colore) {
-    await this.gotoCell(ref);
-    const m = await this.copySelectionAsMatrix();
+  async cellIsColore(sheet, ref, colore) {
+    await this.gotoCell(sheet, ref);
+    const m = await this.copySelectionAsMatrix(sheet);
     if (!m || !m[0] || !m[0][0]) return null;
     return colore === 'ocra' ? isOcraColor(m[0][0].bg) : isGreenColor(m[0][0].bg);
   }
   // compatibilita'
-  async cellIsGreen(ref) { return this.cellIsColore(ref, 'verde'); }
-
-  // Il numero deve avere il prefisso internazionale: +39... oppure 0039...
-  // Senza prefisso non si invia: nessun prefisso viene aggiunto da solo.
-  normalizeNumber(raw) {
-    const s = String(raw || '').replace(/[^\d+]/g, '');
-    if (s.startsWith('+')) return s.slice(1).replace(/\D/g, '');
-    if (s.startsWith('00')) return s.slice(2).replace(/\D/g, '');
-    return '';
-  }
-
-  // Spiega perche' un numero non va bene, per scriverlo nel registro.
-  motivoNumero(raw) {
-    const t = String(raw || '').trim();
-    if (!t.replace(/\D/g, '')) return "non e' un numero";
-    const s = t.replace(/[^\d+]/g, '');
-    if (!s.startsWith('+') && !s.startsWith('00')) return 'manca il prefisso internazionale (scrivi +39 ... oppure 0039 ...)';
-    return 'numero troppo corto';
-  }
+  async cellIsGreen(sheet, ref) { return this.cellIsColore(sheet, ref, 'verde'); }
 
   loadDone() {
     try { return new Set(JSON.parse(fs.readFileSync(path.join(this.dataDir, 'fatti.json'), 'utf8'))); }
@@ -518,88 +542,131 @@ class Bot {
   }
   saveDone(set) { fs.writeFileSync(path.join(this.dataDir, 'fatti.json'), JSON.stringify([...set], null, 2)); }
 
-  // Legge la selezione corrente nel foglio e prepara l'elenco delle celle da lavorare.
-  // soloDaFare=true (default): salta celle gia' verdi o gia' segnate come
-  // inviate, cioe' il comportamento usato per l'invio vero e proprio.
-  // soloDaFare=false: prende tutti i numeri validi della selezione, verdi
-  // o no, gia' fatti o no - usato dal controllo risposte, che deve poter
-  // ricontrollare anche chi e' gia' stato contattato.
-  async readSelection(soloDaFare = true) {
-    if (!this.sheet) throw new Error('Scheda Google Sheet non trovata');
-    this.stopped = false;
-    this.paused = false;
-    this.setState('reading');
-    try {
-      let range = await this.selectionRange();
-      const gid0 = (this.sheet.url().match(/gid=(\d+)/) || [])[1] || '0';
-      const lr = this.lastRange;
-      if (range && lr && lr.gid === gid0 && range.c1 === range.c2 && range.r1 === range.r2 &&
-          range.c1 >= lr.c1 && range.c1 <= lr.c2 && range.r1 >= lr.r1 && range.r1 <= lr.r2) {
-        this.log('info', 'Ripristino la selezione precedente ' + numToCol(lr.c1) + lr.r1 + ':' + numToCol(lr.c2) + lr.r2);
-        range = { c1: lr.c1, c2: lr.c2, r1: lr.r1, r2: lr.r2 };
-        await this.gotoCell(numToCol(lr.c1) + lr.r1 + ':' + numToCol(lr.c2) + lr.r2);
-      }
-      if (range) this.lastRange = { ...range, gid: gid0 };
-      if (!range) throw new Error('Selezione non riconosciuta: nel foglio seleziona un\'area di celle (es. A2:A20).');
-      if (range.r2 - range.r1 > 5000 || range.c2 - range.c1 > 50) throw new Error('Selezione troppo grande.');
+  // Legge le celle selezionate in un foglio gia' aperto e prepara le entry da lavorare.
+  // Ogni voce ottenuta ha { tipo:'numero', numero, ref, key, sheet, sheetRef } cosi' puo' essere
+  // processata da run() come le altre righe della lista, con colorazione al termine.
+  // Verde = messaggio gia' partito: si salta. L'ocra invece significa solo "e' un contatto
+  // gia' individuato" (puo' arrivare anche da «Controlla risposte» senza aver scritto nulla):
+  // non va saltato qui, altrimenti un invio vero non partirebbe mai per chi e' gia' stato
+  // marcato come contatto. Se il messaggio era gia' stato inviato davvero, a saltarlo ci
+  // pensa comunque il registro «done» qui sotto.
+  async leggiSelezioneFoglio(sheet, sheetUrl, soloDaFare = true) {
+    let range = await this.selectionRange(sheet);
+    if (!range) throw new Error('Selezione non riconosciuta: nel foglio seleziona un\'area di celle (es. A2:A20).');
+    if (range.r2 - range.r1 > 5000 || range.c2 - range.c1 > 50) throw new Error('Selezione troppo grande.');
 
-      const gid = (this.sheet.url().match(/gid=(\d+)/) || [])[1] || '0';
-      const matrix = await this.copySelectionAsMatrix();
-      if (!matrix) this.log('warn', 'Lettura colori non disponibile in questo browser: evito i doppioni solo con il registro interno.');
+    const gid = (sheet.url().match(/gid=(\d+)/) || [])[1] || '0';
+    const matrix = await this.copySelectionAsMatrix(sheet);
+    if (!matrix) this.log('warn', 'Lettura colori non disponibile in questo browser: evito i doppioni solo con il registro interno.');
 
-      const done = this.loadDone();
-      const todo = [];
-      const c = { skippedGreen: 0, skippedDone: 0, skippedEmpty: 0, skippedInvalid: 0 };
+    const done = this.loadDone();
+    const todo = [];
+    const c = { skippedGreen: 0, skippedDone: 0, skippedEmpty: 0, skippedInvalid: 0 };
 
-      for (let r = range.r1; r <= range.r2; r++) {
-        for (let col = range.c1; col <= range.c2; col++) {
-          const ref = numToCol(col) + r;
-          let text, bg = '';
-          if (matrix) {
-            const cell = matrix[r - range.r1] && matrix[r - range.r1][col - range.c1];
-            text = cell ? cell.text : '';
-            bg = cell ? cell.bg : '';
-          } else {
-            text = await this.readCellText(ref);
-          }
-          if (!text) { c.skippedEmpty++; continue; }
-          // Verde = messaggio gia' partito: si salta, come prima. L'ocra invece significa solo
-          // "e' un contatto gia' individuato" (puo' arrivare anche da «Controlla risposte» senza
-          // aver scritto nulla): non va saltato qui, altrimenti un invio vero non partirebbe mai
-          // per chi e' gia' stato marcato come contatto. Se il messaggio era gia' stato inviato
-          // davvero, a saltarlo ci pensa comunque il registro «done» qui sotto.
-          if (soloDaFare && matrix && isGreenColor(bg)) {
-            c.skippedGreen++;
-            if (!this.greenSourceRef) { this.greenSourceRef = ref; this.greenSourceColor = toRGB(bg); }
-            continue;
-          }
-          if (matrix && isOcraColor(bg) && !this.ocraSourceRef) {
-            this.ocraSourceRef = ref;
-            this.ocraSourceColor = toRGB(bg);
-          }
-          const number = this.normalizeNumber(text);
-          if (!number || number.length < 8) {
-            c.skippedInvalid++;
-            const perche = this.motivoNumero(text);
-            this.log('error', `${ref}: ${perche} -> ${text}`);
-            try { fs.appendFileSync(path.join(this.dataDir, 'errori.log'), `${new Date().toISOString()} ${ref} ${text} ${perche}\n`); } catch (_) {}
-            continue;
-          }
-          const key = `${gid}:${ref}:${number}`;
-          if (soloDaFare && done.has(key)) { c.skippedDone++; continue; }
-          todo.push({ ref, number, key });
+    for (let r = range.r1; r <= range.r2; r++) {
+      for (let col = range.c1; col <= range.c2; col++) {
+        const ref = numToCol(col) + r;
+        let text, bg = '';
+        if (matrix) {
+          const cell = matrix[r - range.r1] && matrix[r - range.r1][col - range.c1];
+          text = cell ? cell.text : '';
+          bg = cell ? cell.bg : '';
+        } else {
+          text = await this.readCellText(sheet, ref);
         }
+        if (!text) { c.skippedEmpty++; continue; }
+        if (soloDaFare && matrix && isGreenColor(bg)) {
+          c.skippedGreen++;
+          if (!this.greenSourceRef) { this.greenSourceRef = ref; this.greenSourceColor = toRGB(bg); }
+          continue;
+        }
+        if (matrix && isOcraColor(bg) && !this.ocraSourceRef) {
+          this.ocraSourceRef = ref;
+          this.ocraSourceColor = toRGB(bg);
+        }
+        const number = normalizeNumber(text);
+        if (!number || number.length < 8) {
+          c.skippedInvalid++;
+          const perche = motivoNumero(text);
+          this.log('error', `${ref}: ${perche} -> ${text}`);
+          try { fs.appendFileSync(path.join(this.dataDir, 'errori.log'), `${new Date().toISOString()} ${ref} ${text} ${perche}\n`); } catch (_) {}
+          continue;
+        }
+        const key = `sheet:${gid}:${ref}:${number}`;
+        if (soloDaFare && done.has(key)) { c.skippedDone++; continue; }
+        todo.push({ tipo: 'numero', numero: number, ref, key, sheet, sheetRef: ref });
+      }
+    }
+
+    const rangeText = `${numToCol(range.c1)}${range.r1}:${numToCol(range.c2)}${range.r2}`;
+    this.log('info', `Foglio ${rangeText}: da inviare ${todo.length}, già verdi ${c.skippedGreen}, già fatti ${c.skippedDone}, vuote ${c.skippedEmpty}, non valide ${c.skippedInvalid}`);
+    Object.assign(this._ultimoConteggio || (this._ultimoConteggio = {}), c);
+    return todo;
+  }
+
+  // ----- lettura della lista mista (textarea) -----
+  // Prepara l'elenco delle "entry" da lavorare a partire dal testo incollato: una riga
+  // puo' essere un numero, un link di gruppo, oppure un link a un Google Sheet (in quel
+  // caso la entry resta "in sospeso": verra' espansa durante run() quando si apre il
+  // foglio e si aspetta la selezione dell'utente).
+  readList(testo) {
+    this.setState('reading');
+    const righe = String(testo || '').split(/\r?\n/).map((r) => r.trim()).filter(Boolean);
+    const done = this.loadDone();
+    const todo = [];
+    const visti = new Set();
+    const c = { skippedGreen: 0, skippedDone: 0, skippedEmpty: 0, skippedInvalid: 0 };
+
+    righe.forEach((riga, i) => {
+      const cls = classificaRiga(riga);
+      const n = i + 1;
+
+      if (cls.tipo === 'vuoto') { c.skippedEmpty++; return; }
+
+      if (cls.tipo === 'invalido') {
+        c.skippedInvalid++;
+        this.log('error', `riga ${n}: ${cls.motivo} -> ${riga}`);
+        try { fs.appendFileSync(path.join(this.dataDir, 'errori.log'), `${new Date().toISOString()} riga ${n} ${riga} ${cls.motivo}\n`); } catch (_) {}
+        return;
       }
 
-      const rangeText = `${numToCol(range.c1)}${range.r1}:${numToCol(range.c2)}${range.r2}`;
-      this.log('info', `Selezione ${rangeText}: da inviare ${todo.length}, già verdi ${c.skippedGreen}, già fatti ${c.skippedDone}, vuote ${c.skippedEmpty}, non valide ${c.skippedInvalid}`);
-      this.setStats({ ...this._emptyStats(), ...c, total: todo.length, rangeText, estTotalMs: this.estRemainingMs(todo.length) });
-      this.setState('ready');
-      return todo;
-    } catch (e) {
-      this.setState('ready');
-      throw e;
-    }
+      if (cls.tipo === 'sheet') {
+        // placeholder: espansa in run() quando arriva il turno di questa riga
+        todo.push({ tipo: 'sheet', url: cls.url, ref: 'riga ' + n });
+        return;
+      }
+
+      if (cls.tipo === 'gruppo') {
+        if (visti.has('g:' + cls.url)) { c.skippedGreen++; return; }
+        visti.add('g:' + cls.url);
+        const key = 'gruppo:' + cls.url;
+        if (done.has(key)) { c.skippedDone++; return; }
+        todo.push({ tipo: 'gruppo', url: cls.url, ref: 'riga ' + n, key });
+        return;
+      }
+
+      // numero
+      if (visti.has('n:' + cls.numero)) { c.skippedGreen++; return; }
+      visti.add('n:' + cls.numero);
+      const key = 'lista:' + cls.numero;
+      if (done.has(key)) { c.skippedDone++; return; }
+      todo.push({ tipo: 'numero', numero: cls.numero, ref: 'riga ' + n, key });
+    });
+
+    const nSheet = todo.filter((t) => t.tipo === 'sheet').length;
+    const nGruppo = todo.filter((t) => t.tipo === 'gruppo').length;
+    const nNumero = todo.filter((t) => t.tipo === 'numero').length;
+    this.log(
+      'info',
+      `Lista di ${righe.length} righe: ${nNumero} numeri, ${nGruppo} gruppi, ${nSheet} fogli da leggere` +
+        ` — gia' fatti ${c.skippedDone}, doppioni ${c.skippedGreen}, non validi ${c.skippedInvalid}`
+    );
+    this.setStats({
+      ...this._emptyStats(), ...c, total: todo.length,
+      rangeText: righe.length + ' righe', estTotalMs: this.estRemainingMs(todo.length),
+    });
+    this.setState('ready');
+    return todo;
   }
 
   // ----- WhatsApp Web -----
@@ -608,15 +675,12 @@ class Bot {
     catch { return false; }
   }
 
-  // scrive come una persona: carattere per carattere, velocità variabile, piccole esitazioni
-  // Imposta come viene scritto il messaggio: 'umano' oppure 'incolla'.
   setScrittura(v) { this.cfg.scrittura = v === 'incolla' ? 'incolla' : 'umano'; }
 
   async typeLines(lines) {
     const wa = this.wa;
     await this.sleep(rnd(250, 700));
 
-    // Incolla: il testo compare tutto insieme, come un copia e incolla.
     if (this.cfg.scrittura === 'incolla') {
       for (let i = 0; i < lines.length; i++) {
         if (i > 0) {
@@ -686,6 +750,32 @@ class Bot {
     return opened;
   }
 
+  // Apre la chat di un gruppo navigando direttamente al link d'invito. WhatsApp Web
+  // porta dritto alla chat se si e' gia' membri del gruppo; se non lo si e', mostra
+  // l'anteprima con un tasto per entrare, che qui non viene premuto automaticamente
+  // (unirsi a un gruppo non chiesto non e' un'azione da fare senza controllo umano).
+  async openGroup(url) {
+    const wa = this.wa;
+    await wa.bringToFront();
+    await wa.keyboard.press('Escape').catch(() => {});
+    await this.sleep(300);
+
+    await wa.evaluate((u) => { window.location.href = u; }, url).catch(() => {});
+    await this.sleep(rnd(1200, 2000));
+
+    const opened = await this.composerVisible(8000);
+    if (!opened) {
+      // puo' essere la pagina di anteprima "Accedi a WhatsApp per vedere i messaggi"
+      // oppure un tasto "Apri chat" da premere una volta soli.
+      const apriChat = wa.locator('text=/apri chat|open chat/i').first();
+      if ((await apriChat.count().catch(() => 0)) > 0) {
+        await apriChat.click({ timeout: 3000 }).catch(() => {});
+        await this.sleep(1000);
+      }
+    }
+    return await this.composerVisible(4000);
+  }
+
   // Legge il nome mostrato in cima alla chat aperta (il titolo dell'intestazione).
   // Markup fragile (cambia tra versioni di WhatsApp Web): se non lo trova torna null.
   async leggiNomeChat() {
@@ -702,6 +792,7 @@ class Bot {
 
   // true se il nome mostrato in cima alla chat e' un contatto salvato (un nome vero),
   // false se e' solo il numero stesso mostrato formattato, null se non determinabile.
+  // Non si applica ai gruppi (il nome del gruppo non dice nulla sul contatto).
   eContatto(nome, numero) {
     if (!nome) return null;
     const soloCifre = nome.replace(/[^\d]/g, '');
@@ -710,43 +801,56 @@ class Bot {
     return true;
   }
 
-  // Apre ogni chat della lista solo per vedere se il numero e' gia' un contatto
+  // Apre ogni voce "numero" della lista solo per vedere se e' gia' un contatto
   // salvato su WhatsApp (nome vero in cima alla chat) o solo un numero senza nome,
   // senza scrivere ne' inviare nulla. Ritorna una Map key -> true/false/null.
+  // Le voci "gruppo" e "sheet" non sono identificabili cosi': restano null e non
+  // vengono spostate in cima.
   async identificaContatti(todo) {
     this.stopped = false;
     this.paused = false;
     this.setState('running');
-    this.log('info', `Controllo chi e' gia' un contatto salvato (${todo.length} numeri)...`);
+    const numeri = todo.filter((t) => t.tipo === 'numero');
+    this.log('info', `Controllo chi e' gia' un contatto salvato (${numeri.length} numeri)...`);
 
     const mappa = new Map();
-    for (let i = 0; i < todo.length; i++) {
+    for (let i = 0; i < numeri.length; i++) {
       await this.gate();
-      const { ref, number, key } = todo[i];
-      this.setStats({ current: '+' + number, currentRef: ref });
+      const { ref, numero, key } = numeri[i];
+      this.setStats({ current: '+' + numero, currentRef: ref });
       try {
-        const opened = await this.openChat(number);
+        const opened = await this.openChat(numero);
         if (!opened) { mappa.set(key, null); continue; }
         await this.sleep(rnd(250, 500));
         const nome = await this.leggiNomeChat();
-        mappa.set(key, this.eContatto(nome, number));
+        mappa.set(key, this.eContatto(nome, numero));
       } catch (e) {
         if (e instanceof StopSignal) throw e;
         mappa.set(key, null);
       }
     }
     const nContatti = [...mappa.values()].filter((v) => v === true).length;
-    this.log('info', `Contatti gia' salvati: ${nContatti} su ${todo.length}. Quelli vanno prima.`);
+    this.log('info', `Contatti gia' salvati: ${nContatti} su ${numeri.length}. Quelli vanno prima.`);
     return mappa;
   }
 
-  // Ritorna true/false/null a seconda che il numero risulti un contatto salvato
+  // Ritorna true/false/null a seconda che il destinatario risulti un contatto salvato
   // (letto dal nome in cima alla chat appena aperta), usato per scegliere il colore.
-  async sendWhatsApp(number, lines) {
+  // Per i gruppi non e' applicabile: torna sempre null.
+  async sendWhatsApp(entry, lines) {
     const wa = this.wa;
-    const opened = await this.openChat(number);
-    if (!opened) throw new Error('chat non aperta (numero non trovato su WhatsApp?)');
-    const contatto = this.eContatto(await this.leggiNomeChat(), number);
+    let opened;
+    if (entry.tipo === 'gruppo') opened = await this.openGroup(entry.url);
+    else opened = await this.openChat(entry.numero);
+
+    if (!opened) {
+      throw new Error(
+        entry.tipo === 'gruppo'
+          ? 'chat di gruppo non aperta (link non valido, o non sei membro del gruppo?)'
+          : 'chat non aperta (numero non trovato su WhatsApp?)'
+      );
+    }
+    const contatto = entry.tipo === 'gruppo' ? null : this.eContatto(await this.leggiNomeChat(), entry.numero);
 
     await wa.locator(COMPOSER).first().click();
     await this.typeLines(lines);
@@ -755,7 +859,7 @@ class Bot {
     const pieno = await wa
       .evaluate(() => {
         const c = document.querySelector('footer [contenteditable="true"]');
-        return !!c && c.innerText.replace(/[\u200b\s]/g, '') !== '';
+        return !!c && c.innerText.replace(/[​\s]/g, '') !== '';
       })
       .catch(() => true);
     if (!pieno) throw new Error('il testo non e\' finito nella casella del messaggio');
@@ -767,7 +871,7 @@ class Bot {
       .waitForFunction(
         (n) => {
           const c = document.querySelector('footer [contenteditable="true"]');
-          const vuota = !!c && c.innerText.replace(/[\u200b\s]/g, '') === '';
+          const vuota = !!c && c.innerText.replace(/[​\s]/g, '') === '';
           return vuota || document.querySelectorAll('div.message-out').length > n;
         },
         before,
@@ -826,11 +930,11 @@ class Bot {
       .catch(() => ({ risposte: 0, reazioni: 0, letturaReazioniOk: false }));
   }
 
-  // Scorre la lista di numeri (stessa forma di readSelection: {ref, number, key})
-  // e dice per ciascuno se ha risposto o reagito, senza scrivere o inviare nulla.
-  // Ne approfitta anche per vedere chi e' gia' un contatto salvato e colorare la
-  // cella di ocra: solo il controllo e il colore, nessun messaggio parte e nessuna
-  // cella viene segnata come "gia' inviata" nel registro.
+  // Scorre la lista di voci (stessa forma di readList/leggiSelezioneFoglio) e dice per
+  // ciascuna se ha risposto o reagito, senza scrivere o inviare nulla. Ne approfitta anche,
+  // per le voci "numero", per vedere chi e' gia' un contatto salvato e colorare la cella
+  // di ocra quando la voce viene da un foglio: solo il controllo e il colore, nessun
+  // messaggio parte e nessuna cella viene segnata come "gia' inviata" nel registro.
   async checkReplies(todo) {
     this.stopped = false;
     this.paused = false;
@@ -841,16 +945,17 @@ class Bot {
     try {
       for (let i = 0; i < todo.length; i++) {
         await this.gate();
-        const { ref, number, key } = todo[i];
-        this.setStats({ current: '+' + number, currentRef: ref, messageIdx: 1 });
-        this.log('info', `${ref}: controllo +${number}`);
+        const entry = todo[i];
+        const etichetta = entry.tipo === 'gruppo' ? entry.url : '+' + entry.numero;
+        this.setStats({ current: etichetta, currentRef: entry.ref, messageIdx: 1 });
+        this.log('info', `${entry.ref}: controllo ${etichetta}`);
 
         try {
-          const opened = await this.openChat(number);
+          const opened = entry.tipo === 'gruppo' ? await this.openGroup(entry.url) : await this.openChat(entry.numero);
           if (!opened) throw new Error('chat non trovata');
           await this.sleep(rnd(400, 900));
           const { risposte, reazioni, letturaReazioniOk } = await this.leggiStatoChat();
-          const contatto = this.eContatto(await this.leggiNomeChat(), number);
+          const contatto = entry.tipo === 'gruppo' ? null : this.eContatto(await this.leggiNomeChat(), entry.numero);
 
           const bits = [];
           if (risposte > 0) bits.push(`${risposte} risposta/e`);
@@ -858,34 +963,34 @@ class Bot {
           else if (reazioni > 0) bits.push(`${reazioni} reazione/i`);
           if (contatto === true) bits.push('contatto salvato');
 
-          if (bits.length) this.log('ok', `${ref}: ${bits.join(', ')}`);
-          else this.log('info', `${ref}: nessuna risposta`);
+          if (bits.length) this.log('ok', `${entry.ref}: ${bits.join(', ')}`);
+          else this.log('info', `${entry.ref}: nessuna risposta`);
 
-          if (contatto === true) {
+          if (contatto === true && entry.sheet && entry.sheetRef) {
             try {
-              await this.paintColore(ref, 'ocra');
+              await this.paintColore(entry.sheet, entry.sheetRef, 'ocra');
             } catch (e) {
               if (e instanceof StopSignal) throw e;
-              this.log('warn', `${ref}: contatto riconosciuto ma colorazione fallita - ${e.message}`);
+              this.log('warn', `${entry.ref}: contatto riconosciuto ma colorazione fallita - ${e.message}`);
             }
           }
 
           risultati.push({
-            ref, number, contatto,
+            ref: entry.ref, soggetto: etichetta, contatto,
             risposte, reazioni: letturaReazioniOk ? reazioni : null,
           });
           this.setStats({ sent: this.stats.sent + 1 });
         } catch (e) {
           if (e instanceof StopSignal) throw e;
-          this.log('error', `${ref}: ERRORE - ${e.message}`);
+          this.log('error', `${entry.ref}: ERRORE - ${e.message}`);
           this.setStats({ errors: this.stats.errors + 1 });
-          risultati.push({ ref, number, errore: e.message });
+          risultati.push({ ref: entry.ref, soggetto: etichetta, errore: e.message });
           await this.wa.keyboard.press('Escape').catch(() => {});
         }
 
         if (i < todo.length - 1) await this.sleep(rnd(600, 1400));
       }
-      this.log('ok', `Controllo finito su ${todo.length} numeri.`);
+      this.log('ok', `Controllo finito su ${todo.length} voci.`);
       this.setStats({ current: '', currentRef: '' });
       this.setState('finished');
       return risultati;
@@ -915,7 +1020,7 @@ class Bot {
     await this.idle(s * 1000);
   }
 
-  // dopo stop/fine: svuota il testo rimasto nella chat e rimette la selezione originale nel foglio
+  // dopo stop/fine: svuota il testo rimasto nella chat
   async cleanupAfterRun() {
     this.stopped = false;
     this.paused = false;
@@ -929,18 +1034,15 @@ class Bot {
       }
       await this.wa.keyboard.press('Escape');
     } catch (_) {}
-    try {
-      const r = this.lastRange;
-      if (r) await this.gotoCell(numToCol(r.c1) + r.r1 + ':' + numToCol(r.c2) + r.r2);
-    } catch (_) {}
   }
 
   // ----- invio -----
-  // todo: elenco da readSelection(); messages: array di testi (più messaggi = alternati); limit: max invii
-  async run(todo, messages, limit = Infinity) {
+  // todoIniziale: elenco da readList() (puo' contenere entry "sheet" ancora da espandere).
+  // messages: array di testi (piu' messaggi = alternati). limit: max invii.
+  async run(todoIniziale, messages, limit = Infinity) {
     const msgs = messages.map((m) => String(m).replace(/\s+$/, '')).filter((m) => m.trim()).map((m) => m.split(/\r?\n/));
     if (!msgs.length) throw new Error('Scrivi almeno un messaggio.');
-    if (!this.wa || !this.sheet) throw new Error('Schede WhatsApp Web / Google Sheet non trovate.');
+    if (!this.wa) throw new Error('Scheda WhatsApp Web non trovata.');
 
     this.stopped = false;
     this.paused = false;
@@ -952,65 +1054,91 @@ class Bot {
     let sent = 0;
     const errLog = path.join(this.dataDir, 'errori.log');
 
+    // Coda di lavoro: le entry "sheet" vengono espanse al loro turno, in modo che le
+    // righe successive della lista (altri numeri/gruppi) restino nell'ordine scritto.
+    let coda = [...todoIniziale];
+
     try {
-      // Nell'invio pieno, prima di scrivere a chiunque, un giro veloce per vedere chi e'
+      // Nell'invio pieno, prima di scrivere a chiunque, un giro veloce sulle voci "numero"
+      // gia' presenti (non quelle dentro un foglio ancora da espandere) per vedere chi e'
       // gia' un contatto salvato: quelli vanno mandati per primi. Nel test veloce
       // ("Prova con 1") si salta: rallenterebbe la prova senza utilita'.
-      if (limit === Infinity && todo.length > 1) {
-        const contattiMap = await this.identificaContatti(todo);
-        const contatti = todo.filter((t) => contattiMap.get(t.key) === true);
-        const altri = todo.filter((t) => contattiMap.get(t.key) !== true);
-        todo = contatti.concat(altri);
+      if (limit === Infinity && coda.filter((t) => t.tipo === 'numero').length > 1) {
+        const contattiMap = await this.identificaContatti(coda);
+        const contatti = [];
+        const altri = [];
+        for (const t of coda) {
+          if (t.tipo === 'numero' && contattiMap.get(t.key) === true) contatti.push(t);
+          else altri.push(t);
+        }
+        coda = contatti.concat(altri);
         this.setState('running');
       }
 
-      for (let i = 0; i < todo.length && sent < limit; i++) {
+      let i = 0;
+      while (i < coda.length && sent < limit) {
         await this.gate();
-        const { ref, number, key } = todo[i];
-        const msgIdx = i % msgs.length;
-        const left = Math.max(0, Math.min(todo.length - i, limit === Infinity ? Infinity : limit - sent));
+        const entry = coda[i];
+
+        if (entry.tipo === 'sheet') {
+          this.setStats({ current: entry.url, currentRef: entry.ref, messageIdx: 0 });
+          this.log('info', `${entry.ref}: apro il foglio ${entry.url}`);
+          const sheet = await this.apriOTrovaFoglio(entry.url);
+          this.log('info', `${entry.ref}: seleziona le celle da inviare nel foglio, poi premi «Continua».`);
+          await this.aspettaContinua(entry.ref);
+          const espanse = await this.leggiSelezioneFoglio(sheet, entry.url, true);
+          coda.splice(i, 1, ...espanse);
+          continue; // rielabora da qui: ora coda[i] e' la prima entry espansa (o si passa oltre se vuota)
+        }
+
+        const number = entry.tipo === 'numero' ? entry.numero : null;
+        const msgIdx = sent % msgs.length;
+        const left = Math.max(0, Math.min(coda.length - i, limit === Infinity ? Infinity : limit - sent));
         const restaMs = this.estRemainingMs(left);
+        const etichetta = entry.tipo === 'gruppo' ? entry.url : '+' + number;
         this.setStats({
-          current: '+' + number, currentRef: ref, messageIdx: msgIdx + 1,
+          current: etichetta, currentRef: entry.ref, messageIdx: msgIdx + 1,
           estTotalMs: restaMs, endAt: Date.now() + restaMs,
         });
-        this.log('info', `${ref}: invio a +${number} (messaggio ${msgIdx + 1}/${msgs.length})`);
+        this.log('info', `${entry.ref}: invio a ${etichetta} (messaggio ${msgIdx + 1}/${msgs.length})`);
 
         let ok = false;
         let contatto = null;
         const tInvio = Date.now();
         try {
-          contatto = await this.sendWhatsApp(number, msgs[msgIdx]);
-          done.add(key);
-          this.saveDone(done);
+          contatto = await this.sendWhatsApp(entry, msgs[msgIdx]);
+          if (entry.key) { done.add(entry.key); this.saveDone(done); }
           sent++;
           ok = true;
           this.setStats({ sent });
         } catch (e) {
           if (e instanceof StopSignal) throw e;
-          this.log('error', `${ref}: ERRORE - ${e.message}`);
-          fs.appendFileSync(errLog, `${new Date().toISOString()} ${ref} ${number} ${e.message}\n`);
+          this.log('error', `${entry.ref}: ERRORE - ${e.message}`);
+          fs.appendFileSync(errLog, `${new Date().toISOString()} ${entry.ref} ${etichetta} ${e.message}\n`);
           this.setStats({ errors: this.stats.errors + 1 });
           await this.wa.keyboard.press('Escape').catch(() => {});
         }
         this.sendTimes.push(Date.now() - tInvio);
         if (this.sendTimes.length > 20) this.sendTimes.shift();
 
-        if (ok) {
+        // colorazione: solo per le entry che vengono da un foglio (sheet + sheetRef).
+        // verde = invio normale, ocra = il numero e' un contatto salvato su WhatsApp.
+        if (ok && entry.sheet && entry.sheetRef) {
           const colore = contatto === true ? 'ocra' : 'verde';
           try {
-            await this.paintColore(ref, colore);
-            const fatto = await this.cellIsColore(ref, colore);
+            await this.paintColore(entry.sheet, entry.sheetRef, colore);
+            const fatto = await this.cellIsColore(entry.sheet, entry.sheetRef, colore);
             if (fatto === false) throw new Error(`la cella non risulta ${colore} dopo la colorazione`);
-            this.log('ok', `${ref}: inviato e colorato (${colore}${contatto === true ? ', contatto' : ''})`);
+            this.log('ok', `${entry.ref}: inviato e colorato (${colore}${contatto === true ? ', contatto' : ''})`);
           } catch (e) {
             if (e instanceof StopSignal) throw e;
-            this.log('warn', `${ref}: messaggio inviato ma colorazione fallita - ${e.message}`);
-            fs.appendFileSync(errLog, `${new Date().toISOString()} ${ref} ${number} COLORE: ${e.message}\n`);
+            this.log('warn', `${entry.ref}: messaggio inviato ma colorazione fallita - ${e.message}`);
+            fs.appendFileSync(errLog, `${new Date().toISOString()} ${entry.ref} ${etichetta} COLORE: ${e.message}\n`);
           }
         }
 
-        const last = i === todo.length - 1 || sent >= limit;
+        i++;
+        const last = i >= coda.length || sent >= limit;
         if (!last) await this.humanPause(sent);
       }
       await this.cleanupAfterRun();
@@ -1033,5 +1161,5 @@ class Bot {
 
 module.exports = {
   Bot, StopSignal, DEFAULTS,
-  _test: { parseRange, parseHtmlTable, isGreenColor, numToCol, colToNum, toRGB },
+  _test: { parseRange, parseHtmlTable, isGreenColor, isOcraColor, numToCol, colToNum, toRGB, classificaRiga, normalizeNumber },
 };

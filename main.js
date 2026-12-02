@@ -25,7 +25,7 @@ function loadSettings() {
   try {
     const s = JSON.parse(fs.readFileSync(settingsFile(), 'utf8'));
     return {
-      sheetUrl: s.sheetUrl || '',
+      numeri: s.numeri || '',
       browserPath: s.browserPath || '',
       pausa: Number(s.pausa) > 0 ? Number(s.pausa) : 25,
       scrittura: s.scrittura === 'incolla' ? 'incolla' : 'umano',
@@ -34,7 +34,7 @@ function loadSettings() {
       betaTester: !!s.betaTester,
     };
   } catch {
-    return { sheetUrl: '', browserPath: '', pausa: 25, scrittura: 'umano', messages: [''], tutorialVisto: false, betaTester: false };
+    return { numeri: '', browserPath: '', pausa: 25, scrittura: 'umano', messages: [''], tutorialVisto: false, betaTester: false };
   }
 }
 function saveSettings(s) {
@@ -97,6 +97,7 @@ function ensureBot() {
     onLog: (l) => send('log', l),
     onStats: (s) => send('stats', s),
     onState: (s) => send('state', s),
+    onWaitSheet: (w) => send('waitSheet', w),
   });
   return bot;
 }
@@ -270,10 +271,7 @@ ipcMain.handle('browser:pick', async () => {
   return r.canceled ? null : r.filePaths[0];
 });
 
-ipcMain.handle('browser:open', async (_e, { sheetUrl, browserPath }) => {
-  if (!/^https:\/\/docs\.google\.com\/spreadsheets\//.test(String(sheetUrl || ''))) {
-    return { ok: false, error: 'Il link deve essere un Google Sheet (https://docs.google.com/spreadsheets/...).' };
-  }
+ipcMain.handle('browser:open', async (_e, { browserPath }) => {
   const b = ensureBot();
   if (!(await b.connect(1500))) {
     let exe = browserPath;
@@ -288,7 +286,7 @@ ipcMain.handle('browser:open', async (_e, { sheetUrl, browserPath }) => {
     try {
       const child = spawn(
         exe,
-        ['--remote-debugging-port=9222', `--user-data-dir=${profile}`, 'https://web.whatsapp.com', sheetUrl],
+        ['--remote-debugging-port=9222', `--user-data-dir=${profile}`, 'https://web.whatsapp.com'],
         { detached: true, stdio: 'ignore' }
       );
       child.on('error', () => {});
@@ -309,7 +307,7 @@ ipcMain.handle('browser:open', async (_e, { sheetUrl, browserPath }) => {
   return { ok: true };
 });
 
-ipcMain.handle('run:start', async (_e, { messages, scrittura, pausa, test }) => {
+ipcMain.handle('run:start', async (_e, { messages, scrittura, numeri, pausa, test }) => {
   if (!bot) return { ok: false, error: 'Apri prima il browser.' };
   if (busy) return { ok: false, error: 'Operazione già in corso.' };
   const msgs = (messages || []).map((m) => String(m)).filter((m) => m.trim());
@@ -321,9 +319,9 @@ ipcMain.handle('run:start', async (_e, { messages, scrittura, pausa, test }) => 
   bot.setScrittura(scrittura);
   try {
     const st = await bot.status();
-    if (!st.wa || !st.sheet) { busy = false; return { ok: false, error: 'WhatsApp Web e il foglio devono essere pronti (accesso effettuato).' }; }
-    const todo = await bot.readSelection();
-    if (!todo.length) { busy = false; return { ok: false, error: 'Nessun numero da inviare nella selezione (vuota, già verde o già inviata).' }; }
+    if (!st.wa) { busy = false; return { ok: false, error: 'WhatsApp Web deve essere pronto (QR scansionato).' }; }
+    const todo = bot.readList(numeri);
+    if (!todo.length) { busy = false; return { ok: false, error: 'Nessuna riga valida da inviare nella lista.' }; }
     // avvio in background: la finestra segue tutto tramite gli eventi
     bot.run(todo, msgs, test ? 1 : Infinity)
       .catch((e) => bot.log('error', 'Errore: ' + e.message))
@@ -336,7 +334,9 @@ ipcMain.handle('run:start', async (_e, { messages, scrittura, pausa, test }) => 
   }
 });
 
-ipcMain.handle('run:checkReplies', async () => {
+ipcMain.handle('run:continuaFoglio', () => { if (bot) bot.confermaSelezioneFoglio(); return true; });
+
+ipcMain.handle('run:checkReplies', async (_e, { numeri }) => {
   if (!bot) return { ok: false, error: 'Apri prima il browser.' };
   if (busy) return { ok: false, error: 'Operazione già in corso.' };
 
@@ -344,13 +344,13 @@ ipcMain.handle('run:checkReplies', async () => {
   bot.clearStop();
   try {
     const st = await bot.status();
-    if (!st.wa || !st.sheet) { busy = false; return { ok: false, error: 'WhatsApp Web e il foglio devono essere pronti (accesso effettuato).' }; }
-    const todo = await bot.readSelection(false);
-    if (!todo.length) { busy = false; return { ok: false, error: 'Nessun numero valido nella selezione.' }; }
+    if (!st.wa) { busy = false; return { ok: false, error: 'WhatsApp Web deve essere pronto (QR scansionato).' }; }
+    // Il controllo risposte non espande le righe "foglio": lavora solo su numeri e gruppi
+    // gia' scritti nella lista (le righe-foglio vengono ignorate per questa operazione).
+    const todo = bot.readList(numeri).filter((e) => e.tipo !== 'sheet');
+    if (!todo.length) { busy = false; return { ok: false, error: 'Nessun numero o gruppo valido nella lista (le righe con un foglio Google non sono supportate dal controllo risposte).' }; }
     bot.checkReplies(todo)
       .then((risultati) => {
-        const path = require('path');
-        const fs = require('fs');
         const file = path.join(dataDir(), 'risposte.json');
         try { fs.writeFileSync(file, JSON.stringify(risultati, null, 2)); } catch (_) {}
       })

@@ -5,8 +5,9 @@ const MAX_MSG = 9;
 const PAUSA_DEFAULT = 25;
 
 const els = {
-  sheetUrl: $('sheetUrl'), browserSel: $('browserSel'), pickBtn: $('pickBtn'), openBtn: $('openBtn'),
-  chipBrowser: $('chipBrowser'), chipWa: $('chipWa'), chipSheet: $('chipSheet'),
+  numeri: $('numeri'), browserSel: $('browserSel'), pickBtn: $('pickBtn'), openBtn: $('openBtn'),
+  chipBrowser: $('chipBrowser'), chipWa: $('chipWa'),
+  waitSheetBox: $('waitSheetBox'), continuaFoglioBtn: $('continuaFoglioBtn'),
   msgList: $('msgList'), addMsg: $('addMsg'),
   cTotal: $('cTotal'), cSent: $('cSent'), cErr: $('cErr'), cGreen: $('cGreen'), cDone: $('cDone'),
   barFill: $('barFill'), barText: $('barText'), rangeText: $('rangeText'),
@@ -21,7 +22,7 @@ const els = {
 };
 
 let state = 'idle';
-let status = { browser: false, wa: false, sheet: false };
+let status = { browser: false, wa: false };
 let stats = { nextAt: 0 };
 let browsers = [];
 let customBrowser = ''; // percorso scelto a mano
@@ -86,7 +87,7 @@ function scheduleSave() {
   clearTimeout(saveTimer);
   saveTimer = setTimeout(() => {
     window.api.saveSettings({
-      sheetUrl: els.sheetUrl.value.trim(),
+      numeri: els.numeri.value,
       browserPath: currentBrowserPath(),
       pausa: Number(els.pausaSlider.value),
       scrittura: els.scritturaSel.value,
@@ -96,7 +97,7 @@ function scheduleSave() {
     });
   }, 400);
 }
-els.sheetUrl.addEventListener('input', () => { scheduleSave(); refresh(); });
+els.numeri.addEventListener('input', () => { scheduleSave(); refresh(); });
 els.browserSel.addEventListener('change', scheduleSave);
 
 function fillBrowsers(selectedPath) {
@@ -156,7 +157,7 @@ function renderStats() {
   const progressed = (stats.sent || 0) + (stats.errors || 0);
   els.barFill.style.width = total ? Math.min(100, (progressed / total) * 100) + '%' : '0';
   els.barText.textContent = progressed + ' / ' + total;
-  els.rangeText.textContent = stats.rangeText ? 'Selezione ' + stats.rangeText : '';
+  els.rangeText.textContent = stats.rangeText || '';
   renderEta();
   els.nowText.textContent = stats.current
     ? stats.current + ' (' + stats.currentRef + ') · msg ' + stats.messageIdx + '/' + stats.messageCount
@@ -271,12 +272,12 @@ const TUTORIAL = [
   {
     sel: '#cardPrep',
     titolo: '1 · Preparazione',
-    testo: 'Incolla il link del Google Sheet, scegli il browser e premi «Apri browser». Si apre una finestra separata: lì accedi a Google e inquadri il QR di WhatsApp Web, solo la prima volta. Poi, nel foglio, apri la pagina giusta e seleziona con il mouse i numeri da contattare.',
+    testo: 'Scrivi una riga per ciascun destinatario: un numero con prefisso (+39...), un link di un gruppo (chat.whatsapp.com/...), oppure il link di un Google Sheet. Poi scegli il browser e premi «Apri browser»: si apre una finestra separata dove scansionare il QR di WhatsApp Web, solo la prima volta.',
   },
   {
     sel: '#chipsRow',
-    titolo: 'Le tre spie',
-    testo: 'Diventano verdi quando il browser è collegato, WhatsApp Web è aperto e il foglio è raggiungibile. Finché una resta spenta, «Avvia invio» rimane bloccato.',
+    titolo: 'Le due spie',
+    testo: 'Diventano verdi quando il browser è collegato e WhatsApp Web è aperto. Finché una resta spenta, «Avvia invio» rimane bloccato.',
   },
   {
     sel: '#cardMsg',
@@ -286,7 +287,7 @@ const TUTORIAL = [
   {
     sel: '#statoInvio',
     titolo: '3 · Invio: come va',
-    testo: 'Quanti numeri ci sono da fare, quanti sono andati, quanti hanno dato errore e quanti sono stati saltati perché già verdi o già fatti. Sotto trovi la barra di avanzamento, il tempo stimato e il conto alla rovescia del prossimo invio.',
+    testo: 'Quante righe ci sono da fare, quante sono andate, quante hanno dato errore e quante sono state saltate perché già fatte o doppioni. Sotto trovi la barra di avanzamento, il tempo stimato e il conto alla rovescia del prossimo invio. Se una riga è un foglio Google, il bot si ferma e aspetta che tu selezioni le celle, poi premi «Continua».',
   },
   {
     sel: '#ritmoBlock',
@@ -379,22 +380,21 @@ function refresh() {
 
   const active = state === 'running' || state === 'paused' || state === 'reading';
   const hasMsg = messageValues().some((m) => m.trim());
-  const urlOk = /^https:\/\/docs\.google\.com\/spreadsheets\//.test(els.sheetUrl.value.trim());
-  const allReady = status.browser && status.wa && status.sheet;
+  const hasNumeri = els.numeri.value.trim().length > 0;
+  const allReady = status.browser && status.wa;
 
   setChip(els.chipBrowser, status.browser);
   setChip(els.chipWa, status.wa);
-  setChip(els.chipSheet, status.sheet);
 
-  els.sheetUrl.disabled = active || browserOpening;
+  els.numeri.disabled = active || browserOpening;
   els.browserSel.disabled = active || browserOpening;
   els.pickBtn.disabled = active || browserOpening;
-  els.openBtn.disabled = active || browserOpening || !urlOk;
+  els.openBtn.disabled = active || browserOpening;
   els.openBtn.textContent = browserOpening ? 'Apertura…' : (status.browser ? 'Riapri / ricollega browser' : 'Apri browser');
 
-  els.startBtn.disabled = active || !allReady || !hasMsg;
-  els.testBtn.disabled = active || !allReady || !hasMsg;
-  els.checkBtn.disabled = active || !allReady;
+  els.startBtn.disabled = active || !allReady || !hasMsg || !hasNumeri;
+  els.testBtn.disabled = active || !allReady || !hasMsg || !hasNumeri;
+  els.checkBtn.disabled = active || !allReady || !hasNumeri;
   els.pauseBtn.disabled = !(state === 'running' || state === 'paused');
   els.pauseBtn.textContent = state === 'paused' ? 'Riprendi' : 'Pausa';
   els.stopBtn.disabled = !(state === 'running' || state === 'paused');
@@ -411,38 +411,40 @@ function refresh() {
 els.openBtn.addEventListener('click', async () => {
   browserOpening = true; refresh();
   sysLog('info', 'Apro il browser…');
-  const r = await window.api.openBrowser({ sheetUrl: els.sheetUrl.value.trim(), browserPath: currentBrowserPath() });
+  const r = await window.api.openBrowser({ browserPath: currentBrowserPath() });
   browserOpening = false;
   if (!r.ok) sysLog('error', r.error);
-  else sysLog('ok', 'Browser pronto: accedi a Google e WhatsApp Web, poi seleziona i numeri nel foglio.');
+  else sysLog('ok', 'Browser pronto: scansiona il QR di WhatsApp Web, poi avvia l\'invio.');
   refresh();
 });
 
 async function start(test) {
-  const r = await window.api.start({ messages: messageValues(), pausa: Number(els.pausaSlider.value), scrittura: els.scritturaSel.value, test });
+  const r = await window.api.start({ messages: messageValues(), numeri: els.numeri.value, pausa: Number(els.pausaSlider.value), scrittura: els.scritturaSel.value, test });
   if (!r.ok) sysLog('error', r.error);
 }
 els.startBtn.addEventListener('click', () => start(false));
 els.testBtn.addEventListener('click', () => start(true));
 els.checkBtn.addEventListener('click', async () => {
-  const r = await window.api.checkReplies();
+  const r = await window.api.checkReplies({ numeri: els.numeri.value });
   if (!r.ok) sysLog('error', r.error);
-  else sysLog('info', `Controllo risposte avviato su ${r.total} numeri…`);
+  else sysLog('info', `Controllo risposte avviato su ${r.total} voci…`);
 });
 els.pauseBtn.addEventListener('click', () => (state === 'paused' ? window.api.resume() : window.api.pause()));
 els.stopBtn.addEventListener('click', () => window.api.stop());
+els.continuaFoglioBtn.addEventListener('click', () => window.api.continuaFoglio());
 
 window.api.onLog(addLog);
 window.api.onStats((s) => { stats = s; renderStats(); });
 window.api.onState((s) => { state = s; refresh(); });
 window.api.onStatus((s) => { status = s; refresh(); });
+window.api.onWaitSheet(({ waiting }) => { els.waitSheetBox.hidden = !waiting; });
 
 // ---------- avvio ----------
 (async () => {
   const init = await window.api.init();
   browsers = init.browsers;
   if (init.version) document.title = 'WhatsApp Bot ' + init.version;
-  els.sheetUrl.value = init.settings.sheetUrl;
+  els.numeri.value = init.settings.numeri;
   els.pausaSlider.value = init.settings.pausa || PAUSA_DEFAULT;
   renderPausa();
   els.scritturaSel.value = init.settings.scrittura || 'umano';

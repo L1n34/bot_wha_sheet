@@ -12,7 +12,7 @@
       <span class="logo">&#9993;</span>
       <div>
         <h1>WhatsApp Bot</h1>
-        <p>Invio da Google Sheet</p>
+        <p>Numeri, gruppi e fogli Google</p>
       </div>
     </div>
     <div class="top-dx">
@@ -27,8 +27,14 @@
     <section class="card" id="cardPrep">
       <h2><span class="step">1</span> Preparazione</h2>
 
-      <label class="lbl" for="sheetUrl">Link del Google Sheet</label>
-      <input id="sheetUrl" type="text" placeholder="https://docs.google.com/spreadsheets/d/..." spellcheck="false">
+      <label class="lbl" for="numeri">Numeri, gruppi o fogli Google (uno per riga)</label>
+      <textarea id="numeri" class="numeri" placeholder="+39 333 123 4567&#10;https://chat.whatsapp.com/XXXXXXXX&#10;https://docs.google.com/spreadsheets/d/..." spellcheck="false"></textarea>
+      <p class="hint">
+        Ogni riga può essere un <b>numero</b> (con prefisso: +39 o 0039),
+        un <b>link di un gruppo</b> (chat.whatsapp.com/&hellip;),
+        oppure un <b>link di un Google Sheet</b>: in quel caso il bot si fermerà
+        per farti selezionare le celle da inviare in quel foglio.
+      </p>
 
       <label class="lbl" for="browserSel">Browser</label>
       <div class="row">
@@ -41,11 +47,9 @@
       <div class="chips" id="chipsRow">
         <div class="chip" id="chipBrowser"><i></i>Browser</div>
         <div class="chip" id="chipWa"><i></i>WhatsApp Web</div>
-        <div class="chip" id="chipSheet"><i></i>Google Sheet</div>
       </div>
       <p class="hint" id="prepHint">
-        Nel browser che si apre accedi a Google e scansiona il QR di WhatsApp Web (solo la prima volta).
-        Poi, nel foglio, apri la <b>pagina</b> giusta e <b>seleziona i numeri</b> da contattare.
+        Nel browser che si apre scansiona il QR di WhatsApp Web (solo la prima volta).
       </p>
 
     </section>
@@ -120,8 +124,16 @@
       <div class="actions" id="checkActions">
         <button id="checkBtn" class="btn ghost" type="button" disabled>Controlla risposte</button>
       </div>
-      <p class="hint">Scorre la stessa selezione del foglio e dice, numero per numero, chi ha risposto o messo una reazione. Non scrive e non invia nulla.</p>
+      <p class="hint">Scorre la stessa lista (numeri e gruppi, non i fogli) e dice chi ha risposto o messo una reazione. Non scrive e non invia nulla.</p>
     </section>
+
+    <div id="waitSheetBox" class="waitsheet" hidden>
+      <p>
+        <b>In attesa:</b> nel foglio Google appena aperto, seleziona con il mouse
+        le celle da inviare, poi premi «Continua».
+      </p>
+      <button id="continuaFoglioBtn" class="btn primary wide" type="button">Continua</button>
+    </div>
 
     <section class="card logcard grow" id="cardLog">
       <div class="loghead">
