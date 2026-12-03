@@ -23,6 +23,7 @@ const DEFAULTS = {
   typeMaxMs: 50,
   modalitaGruppi: 'scrivi', // 'scrivi' = manda il messaggio al gruppo, 'estrai' = legge i partecipanti e li scrive su un foglio
   sheetEstrazione: '', // url del Google Sheet dove scrivere i partecipanti estratti, se modalitaGruppi è 'estrai'
+  contattiSalvati: 'manda', // 'manda' = invia anche a chi è già un contatto salvato (colorato ocra), 'salta' = non gli invia nulla
 };
 
 // Su Mac le scorciatoie usano Cmd (Meta), su Windows Ctrl.
@@ -687,6 +688,10 @@ class Bot {
     this.cfg.sheetEstrazione = this.cfg.modalitaGruppi === 'estrai' ? String(sheetUrl || '').trim() : '';
   }
 
+  // 'manda' = invia anche a chi e' gia' un contatto salvato (comportamento di sempre,
+  // colorato ocra sul foglio), 'salta' = a chi e' gia' un contatto non invia nulla.
+  setContattiSalvati(v) { this.cfg.contattiSalvati = v === 'salta' ? 'salta' : 'manda'; }
+
   async typeLines(lines) {
     const wa = this.wa;
     await this.sleep(rnd(250, 700));
@@ -996,9 +1001,11 @@ class Bot {
     return mappa;
   }
 
-  // Ritorna true/false/null a seconda che il destinatario risulti un contatto salvato
-  // (letto dal nome in cima alla chat appena aperta), usato per scegliere il colore.
-  // Per i gruppi non e' applicabile: torna sempre null.
+  // Ritorna { contatto, saltato } dove contatto e' true/false/null a seconda che il
+  // destinatario risulti un contatto salvato (letto dal nome in cima alla chat appena
+  // aperta), usato per scegliere il colore. Per i gruppi non e' applicabile: torna
+  // sempre null. Se contatto e' true e l'opzione "contattiSalvati" e' 'salta', non
+  // scrive e non invia nulla: chiude la chat e torna saltato=true.
   async sendWhatsApp(entry, lines) {
     const wa = this.wa;
     let opened;
@@ -1013,6 +1020,11 @@ class Bot {
       );
     }
     const contatto = entry.tipo === 'gruppo' ? null : this.eContatto(await this.leggiNomeChat(), entry.numero);
+
+    if (contatto === true && this.cfg.contattiSalvati === 'salta') {
+      await wa.keyboard.press('Escape').catch(() => {});
+      return { contatto, saltato: true };
+    }
 
     await wa.locator(COMPOSER).first().click();
     await this.typeLines(lines);
@@ -1056,7 +1068,7 @@ class Bot {
       )
       .catch(() => {});
 
-    return contatto;
+    return { contatto, saltato: false };
   }
 
   // Guarda la chat gia' aperta e dice se contiene messaggi ricevuti (risposte)
@@ -1295,14 +1307,24 @@ class Bot {
         this.log('info', `${entry.ref}: invio a ${etichetta} (messaggio ${msgIdx + 1}/${msgs.length})`);
 
         let ok = false;
+        let saltato = false;
         let contatto = null;
         const tInvio = Date.now();
         try {
-          contatto = await this.sendWhatsApp(entry, msgs[msgIdx]);
-          if (entry.key) { done.add(entry.key); this.saveDone(done); }
-          sent++;
-          ok = true;
-          this.setStats({ sent });
+          const esito = await this.sendWhatsApp(entry, msgs[msgIdx]);
+          contatto = esito.contatto;
+          saltato = esito.saltato;
+          if (saltato) {
+            // e' un contatto salvato e l'opzione "contattiSalvati" e' 'salta': non ho
+            // scritto ne' inviato nulla. Non segno ne' come fatto ne' come inviato,
+            // cosi' resta disponibile per un giro successivo (es. se l'opzione cambia).
+            this.log('warn', `${entry.ref}: saltato, ${etichetta} e' gia' un contatto salvato`);
+          } else {
+            if (entry.key) { done.add(entry.key); this.saveDone(done); }
+            sent++;
+            ok = true;
+            this.setStats({ sent });
+          }
         } catch (e) {
           if (e instanceof StopSignal) throw e;
           this.log('error', `${entry.ref}: ERRORE - ${e.message}`);
@@ -1315,6 +1337,7 @@ class Bot {
 
         // colorazione: solo per le entry che vengono da un foglio (sheet + sheetRef).
         // verde = invio normale, ocra = il numero e' un contatto salvato su WhatsApp.
+        // Se e' stato saltato (contatto, invio escluso) la cella resta cosi' com'e'.
         if (ok && entry.sheet && entry.sheetRef) {
           const colore = contatto === true ? 'ocra' : 'verde';
           try {

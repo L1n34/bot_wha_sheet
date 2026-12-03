@@ -241,7 +241,9 @@ Per le righe con un link a un Google Sheet, il bot colora la cella dopo l'invio:
 - **Cella verde** = messaggio inviato a un numero che su WhatsApp non è un contatto salvato (compare solo il numero).
 - **Cella giallo ocra** = messaggio inviato a un numero che su WhatsApp **è già un contatto salvato** (compare un nome, non il numero).
 - Il bot considera inviato un messaggio quando la casella di scrittura di WhatsApp si svuota, cioè quando il testo è davvero partito.
-- **Cella non colorata** dopo l'esecuzione = non inviato. Il motivo è nel Registro e in `errori.log`.
+- **Cella non colorata** dopo l'esecuzione = non inviato: o per un errore (motivo nel Registro e in
+  `errori.log`), oppure perché è stato saltato di proposito con l'opzione "Non inviare niente a chi
+  è già un contatto" (vedi sotto).
 
 Per numeri e gruppi scritti direttamente in lista (senza passare da un foglio) non c'è nessuna
 cella da colorare: l'esito si legge solo nel Registro.
@@ -256,6 +258,23 @@ controllo, una per l'invio vero). Non si applica ai gruppi, che restano nell'ord
 
 Con **«Prova con 1»** questo giro viene saltato, per non rallentare la prova: manda alla prima voce
 della lista così com'è.
+
+Questo ordinamento vale solo se "Numeri già nella tua rubrica" è impostato su **«Manda anche a chi
+è già un contatto»** (vedi sotto); se è su «Non inviare niente a chi è già un contatto», questo giro
+serve solo a decidere chi saltare, non in che ordine mandare.
+
+## Numeri già nella tua rubrica
+
+Il menu "Numeri già nella tua rubrica" (sezione Preparazione) decide cosa fare quando un numero
+risulta già salvato come contatto:
+
+- **Manda anche a chi è già un contatto** (opzione di sempre): il bot gli scrive comunque il
+  messaggio e colora la cella di giallo ocra invece che verde, così si distingue a colpo d'occhio.
+- **Non inviare niente a chi è già un contatto**: il bot apre la chat, vede che è già un contatto
+  salvato, non scrive e non invia nulla, e passa al numero successivo. Lo segnala nel Registro
+  ("saltato, ... è già un contatto salvato"). La cella di quella riga **non viene colorata** e il
+  numero non viene segnato come fatto: se in futuro rimetti questa opzione su "Manda", quel numero
+  verrà di nuovo considerato da inviare.
 
 ## Il colore della cella
 

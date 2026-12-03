@@ -34,11 +34,13 @@ function loadSettings() {
       betaTester: !!s.betaTester,
       modalitaGruppi: s.modalitaGruppi === 'estrai' ? 'estrai' : 'scrivi',
       sheetEstrazione: s.sheetEstrazione || '',
+      contattiSalvati: s.contattiSalvati === 'salta' ? 'salta' : 'manda',
     };
   } catch {
     return {
       numeri: '', browserPath: '', pausa: 25, scrittura: 'umano', messages: [''],
       tutorialVisto: false, betaTester: false, modalitaGruppi: 'scrivi', sheetEstrazione: '',
+      contattiSalvati: 'manda',
     };
   }
 }
@@ -312,7 +314,7 @@ ipcMain.handle('browser:open', async (_e, { browserPath }) => {
   return { ok: true };
 });
 
-ipcMain.handle('run:start', async (_e, { messages, scrittura, numeri, pausa, test, modalitaGruppi, sheetEstrazione }) => {
+ipcMain.handle('run:start', async (_e, { messages, scrittura, numeri, pausa, test, modalitaGruppi, sheetEstrazione, contattiSalvati }) => {
   if (!bot) return { ok: false, error: 'Apri prima il browser.' };
   if (busy) return { ok: false, error: 'Operazione già in corso.' };
   const msgs = (messages || []).map((m) => String(m)).filter((m) => m.trim());
@@ -326,6 +328,7 @@ ipcMain.handle('run:start', async (_e, { messages, scrittura, numeri, pausa, tes
   bot.setPausa(pausa);
   bot.setScrittura(scrittura);
   bot.setModalitaGruppi(modalitaGruppi, sheetEstrazione);
+  bot.setContattiSalvati(contattiSalvati);
   try {
     const st = await bot.status();
     if (!st.wa) { busy = false; return { ok: false, error: 'WhatsApp Web deve essere pronto (QR scansionato).' }; }

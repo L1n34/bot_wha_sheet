@@ -8,6 +8,7 @@ const els = {
   numeri: $('numeri'), browserSel: $('browserSel'), pickBtn: $('pickBtn'), openBtn: $('openBtn'),
   chipBrowser: $('chipBrowser'), chipWa: $('chipWa'),
   modalitaGruppiSel: $('modalitaGruppiSel'), sheetEstrazioneBox: $('sheetEstrazioneBox'), sheetEstrazione: $('sheetEstrazione'),
+  contattiSalvatiSel: $('contattiSalvatiSel'),
   waitSheetBox: $('waitSheetBox'), continuaFoglioBtn: $('continuaFoglioBtn'),
   msgList: $('msgList'), addMsg: $('addMsg'),
   cTotal: $('cTotal'), cSent: $('cSent'), cErr: $('cErr'), cGreen: $('cGreen'), cDone: $('cDone'),
@@ -97,6 +98,7 @@ function scheduleSave() {
       betaTester,
       modalitaGruppi: els.modalitaGruppiSel.value,
       sheetEstrazione: els.sheetEstrazione.value,
+      contattiSalvati: els.contattiSalvatiSel.value,
     });
   }, 400);
 }
@@ -107,6 +109,7 @@ function renderModalitaGruppi() {
   els.sheetEstrazioneBox.hidden = els.modalitaGruppiSel.value !== 'estrai';
 }
 els.modalitaGruppiSel.addEventListener('change', () => { renderModalitaGruppi(); scheduleSave(); refresh(); });
+els.contattiSalvatiSel.addEventListener('change', scheduleSave);
 
 function fillBrowsers(selectedPath) {
   els.browserSel.innerHTML = '';
@@ -417,6 +420,7 @@ function refresh() {
   els.scritturaSel.disabled = active;
   els.modalitaGruppiSel.disabled = active;
   els.sheetEstrazione.disabled = active;
+  els.contattiSalvatiSel.disabled = active;
 }
 
 // ---------- azioni ----------
@@ -435,6 +439,7 @@ async function start(test) {
     messages: messageValues(), numeri: els.numeri.value, pausa: Number(els.pausaSlider.value),
     scrittura: els.scritturaSel.value, test,
     modalitaGruppi: els.modalitaGruppiSel.value, sheetEstrazione: els.sheetEstrazione.value,
+    contattiSalvati: els.contattiSalvatiSel.value,
   });
   if (!r.ok) sysLog('error', r.error);
 }
@@ -468,6 +473,7 @@ window.api.onWaitSheet(({ waiting }) => { els.waitSheetBox.hidden = !waiting; })
   els.modalitaGruppiSel.value = init.settings.modalitaGruppi || 'scrivi';
   els.sheetEstrazione.value = init.settings.sheetEstrazione || '';
   renderModalitaGruppi();
+  els.contattiSalvatiSel.value = init.settings.contattiSalvati || 'manda';
   fillBrowsers(init.settings.browserPath);
   renderMessages(init.settings.messages);
   renderStats();
