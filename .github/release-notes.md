@@ -8,10 +8,27 @@ Scarica qui sotto, sotto **Assets**, il file per il tuo computer.
 
 ### Novita' di questa versione
 
+**2.1.0** — Per i gruppi ora si puo' scegliere cosa fare, con un interruttore unico per
+tutta la lista:
+
+- **Scrivi al gruppo** (come prima) → apre il gruppo e manda il messaggio
+- **Estrai numeri su foglio Google** → apre ogni gruppo, legge l'elenco dei partecipanti
+  e scrive numero (e nome, se e' un contatto gia' salvato) su un Google Sheet a tua scelta,
+  **senza mandare nessun messaggio**. Per ogni gruppo il bot si ferma e aspetta che tu scelga
+  la cella di partenza nel foglio, poi premi «Continua»
+
+Per i partecipanti gia' salvati in rubrica, WhatsApp mostra solo il nome: il bot apre la
+scheda di quel contatto per leggere il numero vero, e lo scrive comunque, con il nome salvato
+nella colonna accanto. Questo richiede qualche secondo in piu' per ogni contatto gia' salvato.
+
+Questa funzione e' disponibile solo qui (WhatsApp Bot Lista e Fogli): la versione Android
+e la versione senza fogli Google non la includono.
+
 Una sola lista, una riga per voce, invece del solo link al foglio Google:
 
 - **Numero** (con prefisso: `+39 ...` oppure `0039 ...`) → invio diretto, come prima
-- **Link di un gruppo** (`https://chat.whatsapp.com/...`) → apre la chat del gruppo e invia li'
+- **Link di un gruppo** (`https://chat.whatsapp.com/...`) → scrive al gruppo oppure ne estrae
+  i partecipanti, secondo l'interruttore scelto
 - **Link di un Google Sheet** → il bot apre quel foglio e si ferma: seleziona le celle con i numeri
   da inviare, premi «Continua» e l'invio riprende con la colorazione di sempre
 
@@ -25,6 +42,7 @@ senza inviare nulla.
 ### Cosa c'e'
 
 - Invio a numeri, gruppi e fogli Google nella stessa lista
+- Per i gruppi: scrivi un messaggio, oppure estrai i partecipanti su un Google Sheet
 - Colorazione verde (o giallo ocra per i contatti gia' salvati) della cella a invio riuscito, per le righe lette da un foglio
 - Contatti gia' salvati mandati per primi
 - Slider del ritmo: da 5 a 180 secondi di pausa media tra una voce e l'altra

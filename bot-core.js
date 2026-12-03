@@ -21,6 +21,8 @@ const DEFAULTS = {
   scrittura: 'umano', // 'umano' = carattere per carattere, 'incolla' = tutto insieme
   typeMinMs: 18,
   typeMaxMs: 50,
+  modalitaGruppi: 'scrivi', // 'scrivi' = manda il messaggio al gruppo, 'estrai' = legge i partecipanti e li scrive su un foglio
+  sheetEstrazione: '', // url del Google Sheet dove scrivere i partecipanti estratti, se modalitaGruppi è 'estrai'
 };
 
 // Su Mac le scorciatoie usano Cmd (Meta), su Windows Ctrl.
@@ -677,6 +679,14 @@ class Bot {
 
   setScrittura(v) { this.cfg.scrittura = v === 'incolla' ? 'incolla' : 'umano'; }
 
+  // 'scrivi' = manda il messaggio al gruppo (comportamento di sempre), 'estrai' = per
+  // ogni riga-gruppo legge i partecipanti e li scrive su un Google Sheet invece di
+  // scrivere nulla nella chat. sheetUrl e' obbligatorio solo per 'estrai'.
+  setModalitaGruppi(v, sheetUrl) {
+    this.cfg.modalitaGruppi = v === 'estrai' ? 'estrai' : 'scrivi';
+    this.cfg.sheetEstrazione = this.cfg.modalitaGruppi === 'estrai' ? String(sheetUrl || '').trim() : '';
+  }
+
   async typeLines(lines) {
     const wa = this.wa;
     await this.sleep(rnd(250, 700));
@@ -799,6 +809,158 @@ class Bot {
     const cifreNumero = String(numero).replace(/[^\d]/g, '');
     if (soloCifre.length >= 6 && cifreNumero.slice(-soloCifre.length) === soloCifre) return false;
     return true;
+  }
+
+  // Apre il pannello "Info gruppo" della chat di gruppo gia' aperta, cliccando
+  // sull'intestazione. Ritorna true se il pannello si apre.
+  async apriInfoGruppo() {
+    const wa = this.wa;
+    const header = wa.locator('header').first();
+    await header.click({ timeout: 5000 }).catch(() => {});
+    await this.sleep(rnd(500, 900));
+    const ok = await wa
+      .locator('[data-testid="group-info-drawer"], section[data-testid="drawer-right"], div[role="dialog"]')
+      .first()
+      .waitFor({ state: 'visible', timeout: 5000 })
+      .then(() => true)
+      .catch(() => false);
+    return ok;
+  }
+
+  // Scorre la lista dei partecipanti nel pannello Info gruppo (gia' aperto) e per
+  // ciascuno ritorna la riga del DOM da cliccare, il nome mostrato e, se gia' leggibile
+  // senza aprire la scheda (partecipante non salvato: il numero stesso e' il titolo),
+  // il numero. Il pannello va scrollato perche' la lista puo' essere lunga: scende
+  // finche' il numero di righe trovate non si stabilizza.
+  async elencoPartecipantiGrezzo() {
+    const wa = this.wa;
+    const container = wa
+      .locator('[data-testid="group-info-drawer"] [data-testid="chatlist-panel-body"], [data-testid="group-info-drawer"] div[style*="overflow"]')
+      .first();
+    let prev = -1;
+    for (let giri = 0; giri < 40; giri++) {
+      const n = await wa
+        .evaluate(() => document.querySelectorAll('[data-testid="group-info-drawer"] [data-testid^="cell-frame-"], [data-testid="group-info-drawer"] [role="listitem"]').length)
+        .catch(() => 0);
+      if (n === prev) break;
+      prev = n;
+      await container.evaluate((el) => { el.scrollTop += 600; }).catch(() => {});
+      await this.sleep(rnd(250, 450));
+    }
+    return await wa
+      .evaluate(() => {
+        const righe = document.querySelectorAll('[data-testid="group-info-drawer"] [data-testid^="cell-frame-"], [data-testid="group-info-drawer"] [role="listitem"]');
+        const out = [];
+        righe.forEach((r, i) => {
+          const span = r.querySelector('span[title]');
+          const titolo = span ? (span.getAttribute('title') || span.textContent || '').trim() : '';
+          if (!titolo) return;
+          out.push({ indice: i, titolo });
+        });
+        return out;
+      })
+      .catch(() => []);
+  }
+
+  // true se il titolo mostrato per un partecipante e' gia' un numero di telefono
+  // formattato (participante non salvato in rubrica) invece di un nome.
+  eNumeroFormattato(titolo) {
+    const cifre = (titolo || '').replace(/[^\d]/g, '');
+    return cifre.length >= 8;
+  }
+
+  // Apre la scheda del singolo partecipante (clic sulla sua riga nel pannello Info
+  // gruppo, gia' scrollato fino a renderla visibile) e legge il numero vero mostrato
+  // li', poi torna al pannello Info gruppo premendo Indietro.
+  async leggiNumeroDaSchedaPartecipante(indice) {
+    const wa = this.wa;
+    const riga = wa
+      .locator('[data-testid="group-info-drawer"] [data-testid^="cell-frame-"], [data-testid="group-info-drawer"] [role="listitem"]')
+      .nth(indice);
+    await riga.scrollIntoViewIfNeeded().catch(() => {});
+    await riga.click({ timeout: 5000 }).catch(() => {});
+    await this.sleep(rnd(500, 900));
+
+    const numero = await wa
+      .evaluate(() => {
+        // il numero compare come testo isolato, con il formato internazionale (+ e cifre/spazi)
+        const candidati = document.querySelectorAll('[data-testid="drawer-right"] span, [data-testid="contact-info-drawer"] span');
+        for (const el of candidati) {
+          const t = (el.textContent || '').trim();
+          if (/^\+?[\d\s]{8,}$/.test(t) && t.replace(/\D/g, '').length >= 8) return t;
+        }
+        return null;
+      })
+      .catch(() => null);
+
+    // torna al pannello Info gruppo
+    await wa.keyboard.press('Escape').catch(() => {});
+    await this.sleep(rnd(400, 700));
+    return numero;
+  }
+
+  // Estrae numero e nome di ogni partecipante di un gruppo gia' aperto: apre il
+  // pannello Info gruppo, scorre la lista, e per ogni partecipante che mostra gia'
+  // il numero lo prende direttamente; per chi e' un contatto salvato (mostra un
+  // nome) apre la sua scheda per leggere il numero vero. Ritorna una lista di
+  // { numero, nome } (nome vuoto se il partecipante non e' un contatto salvato).
+  // Non scrive e non invia nulla.
+  async estraiPartecipantiGruppo(url) {
+    this.log('info', `Apro il gruppo per leggere i partecipanti: ${url}`);
+    const opened = await this.openGroup(url);
+    if (!opened) throw new Error('chat di gruppo non aperta (link non valido, o non sei membro del gruppo?)');
+
+    const infoOk = await this.apriInfoGruppo();
+    if (!infoOk) throw new Error('non trovo il pannello "Info gruppo" (la pagina di WhatsApp Web potrebbe essere cambiata)');
+    await this.sleep(rnd(500, 900));
+
+    const grezzo = await this.elencoPartecipantiGrezzo();
+    this.log('info', `Trovati ${grezzo.length} partecipanti, leggo i numeri...`);
+
+    const risultato = [];
+    for (let i = 0; i < grezzo.length; i++) {
+      await this.gate();
+      const { indice, titolo } = grezzo[i];
+      if (this.eNumeroFormattato(titolo)) {
+        risultato.push({ numero: normalizeNumber(titolo), nome: '' });
+        continue;
+      }
+      try {
+        const numero = await this.leggiNumeroDaSchedaPartecipante(indice);
+        risultato.push({ numero: numero ? normalizeNumber(numero) : '', nome: titolo });
+      } catch (e) {
+        if (e instanceof StopSignal) throw e;
+        this.log('warn', `partecipante "${titolo}": non riesco a leggere il numero - ${e.message}`);
+        risultato.push({ numero: '', nome: titolo });
+      }
+      if (i % 5 === 0) this.setStats({ current: url, currentRef: `partecipanti ${i + 1}/${grezzo.length}` });
+    }
+    const senzaNumero = risultato.filter((r) => !r.numero).length;
+    this.log('ok', `Estratti ${risultato.length} partecipanti (${senzaNumero} senza numero leggibile).`);
+    await this.wa.keyboard.press('Escape').catch(() => {});
+    return risultato;
+  }
+
+  // Scrive sul foglio, a partire dalla cella indicata e scendendo di riga in riga,
+  // il numero nella prima colonna e il nome (se c'e') nella colonna accanto.
+  async scriviPartecipantiSuFoglio(sheet, startRef, partecipanti) {
+    const start = parseRange(startRef);
+    if (!start) throw new Error(`cella di partenza non valida: ${startRef}`);
+    const colNumero = start.c1;
+    const colNome = start.c1 + 1;
+    let riga = start.r1;
+    for (const p of partecipanti) {
+      const refNumero = numToCol(colNumero) + riga;
+      await this.gotoCell(sheet, refNumero);
+      await sheet.keyboard.type(p.numero ? '+' + p.numero : '(non letto)');
+      if (p.nome) {
+        const refNome = numToCol(colNome) + riga;
+        await this.gotoCell(sheet, refNome);
+        await sheet.keyboard.type(p.nome);
+      }
+      riga++;
+    }
+    this.log('ok', `Scritti ${partecipanti.length} partecipanti sul foglio a partire da ${startRef}.`);
   }
 
   // Apre ogni voce "numero" della lista solo per vedere se e' gia' un contatto
@@ -1091,6 +1253,36 @@ class Bot {
           continue; // rielabora da qui: ora coda[i] e' la prima entry espansa (o si passa oltre se vuota)
         }
 
+        // Modalita' "estrai numeri su foglio": invece di scrivere al gruppo, ne legge
+        // i partecipanti e li scrive su un Google Sheet. Non conta come messaggio
+        // inviato (non tocca "sent"/msgIdx) e non entra nella rotazione dei messaggi.
+        if (entry.tipo === 'gruppo' && this.cfg.modalitaGruppi === 'estrai') {
+          this.setStats({ current: entry.url, currentRef: entry.ref, messageIdx: 0 });
+          try {
+            const partecipanti = await this.estraiPartecipantiGruppo(entry.url);
+            if (!partecipanti.length) {
+              this.log('warn', `${entry.ref}: nessun partecipante trovato, salto.`);
+            } else {
+              const sheetUrl = this.cfg.sheetEstrazione;
+              if (!sheetUrl) throw new Error('nessun foglio Google indicato per l\'estrazione');
+              const sheet = await this.apriOTrovaFoglio(sheetUrl);
+              this.log('info', `${entry.ref}: seleziona la cella di partenza nel foglio per questo gruppo, poi premi «Continua».`);
+              await this.aspettaContinua(entry.ref);
+              const range = await this.selectionRange(sheet);
+              if (!range) throw new Error('cella di partenza non riconosciuta nel foglio (seleziona una singola cella, es. B2)');
+              const startRef = numToCol(range.c1) + range.r1;
+              await this.scriviPartecipantiSuFoglio(sheet, startRef, partecipanti);
+              if (entry.key) { done.add(entry.key); this.saveDone(done); }
+            }
+          } catch (e) {
+            if (e instanceof StopSignal) throw e;
+            this.log('error', `${entry.ref}: ERRORE estrazione - ${e.message}`);
+            fs.appendFileSync(errLog, `${new Date().toISOString()} ${entry.ref} ${entry.url} ${e.message}\n`);
+          }
+          i++;
+          continue;
+        }
+
         const number = entry.tipo === 'numero' ? entry.numero : null;
         const msgIdx = sent % msgs.length;
         const left = Math.max(0, Math.min(coda.length - i, limit === Infinity ? Infinity : limit - sent));
@@ -1161,5 +1353,5 @@ class Bot {
 
 module.exports = {
   Bot, StopSignal, DEFAULTS,
-  _test: { parseRange, parseHtmlTable, isGreenColor, isOcraColor, numToCol, colToNum, toRGB, classificaRiga, normalizeNumber },
+  _test: { parseRange, parseHtmlTable, isGreenColor, isOcraColor, numToCol, colToNum, toRGB, classificaRiga, normalizeNumber, RE_SHEET },
 };

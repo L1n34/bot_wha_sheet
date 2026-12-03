@@ -7,6 +7,7 @@ const PAUSA_DEFAULT = 25;
 const els = {
   numeri: $('numeri'), browserSel: $('browserSel'), pickBtn: $('pickBtn'), openBtn: $('openBtn'),
   chipBrowser: $('chipBrowser'), chipWa: $('chipWa'),
+  modalitaGruppiSel: $('modalitaGruppiSel'), sheetEstrazioneBox: $('sheetEstrazioneBox'), sheetEstrazione: $('sheetEstrazione'),
   waitSheetBox: $('waitSheetBox'), continuaFoglioBtn: $('continuaFoglioBtn'),
   msgList: $('msgList'), addMsg: $('addMsg'),
   cTotal: $('cTotal'), cSent: $('cSent'), cErr: $('cErr'), cGreen: $('cGreen'), cDone: $('cDone'),
@@ -94,11 +95,18 @@ function scheduleSave() {
       messages: messageValues(),
       tutorialVisto,
       betaTester,
+      modalitaGruppi: els.modalitaGruppiSel.value,
+      sheetEstrazione: els.sheetEstrazione.value,
     });
   }, 400);
 }
 els.numeri.addEventListener('input', () => { scheduleSave(); refresh(); });
 els.browserSel.addEventListener('change', scheduleSave);
+els.sheetEstrazione.addEventListener('input', () => { scheduleSave(); refresh(); });
+function renderModalitaGruppi() {
+  els.sheetEstrazioneBox.hidden = els.modalitaGruppiSel.value !== 'estrai';
+}
+els.modalitaGruppiSel.addEventListener('change', () => { renderModalitaGruppi(); scheduleSave(); refresh(); });
 
 function fillBrowsers(selectedPath) {
   els.browserSel.innerHTML = '';
@@ -272,7 +280,7 @@ const TUTORIAL = [
   {
     sel: '#cardPrep',
     titolo: '1 · Preparazione',
-    testo: 'Scrivi una riga per ciascun destinatario: un numero con prefisso (+39...), un link di un gruppo (chat.whatsapp.com/...), oppure il link di un Google Sheet. Poi scegli il browser e premi «Apri browser»: si apre una finestra separata dove scansionare il QR di WhatsApp Web, solo la prima volta.',
+    testo: 'Scrivi una riga per ciascun destinatario: un numero con prefisso (+39...), un link di un gruppo (chat.whatsapp.com/...), oppure il link di un Google Sheet. Per i gruppi scegli se scrivere un messaggio oppure estrarre i numeri dei partecipanti su un foglio Google. Poi scegli il browser e premi «Apri browser»: si apre una finestra separata dove scansionare il QR di WhatsApp Web, solo la prima volta.',
   },
   {
     sel: '#chipsRow',
@@ -381,6 +389,8 @@ function refresh() {
   const active = state === 'running' || state === 'paused' || state === 'reading';
   const hasMsg = messageValues().some((m) => m.trim());
   const hasNumeri = els.numeri.value.trim().length > 0;
+  const estrazione = els.modalitaGruppiSel.value === 'estrai';
+  const sheetOk = !estrazione || /^https:\/\/docs\.google\.com\/spreadsheets\//i.test(els.sheetEstrazione.value.trim());
   const allReady = status.browser && status.wa;
 
   setChip(els.chipBrowser, status.browser);
@@ -392,8 +402,8 @@ function refresh() {
   els.openBtn.disabled = active || browserOpening;
   els.openBtn.textContent = browserOpening ? 'Apertura…' : (status.browser ? 'Riapri / ricollega browser' : 'Apri browser');
 
-  els.startBtn.disabled = active || !allReady || !hasMsg || !hasNumeri;
-  els.testBtn.disabled = active || !allReady || !hasMsg || !hasNumeri;
+  els.startBtn.disabled = active || !allReady || !hasMsg || !hasNumeri || !sheetOk;
+  els.testBtn.disabled = active || !allReady || !hasMsg || !hasNumeri || !sheetOk;
   els.checkBtn.disabled = active || !allReady || !hasNumeri;
   els.pauseBtn.disabled = !(state === 'running' || state === 'paused');
   els.pauseBtn.textContent = state === 'paused' ? 'Riprendi' : 'Pausa';
@@ -405,6 +415,8 @@ function refresh() {
   els.pausaSlider.disabled = active;
   els.pausaDefault.disabled = active;
   els.scritturaSel.disabled = active;
+  els.modalitaGruppiSel.disabled = active;
+  els.sheetEstrazione.disabled = active;
 }
 
 // ---------- azioni ----------
@@ -419,7 +431,11 @@ els.openBtn.addEventListener('click', async () => {
 });
 
 async function start(test) {
-  const r = await window.api.start({ messages: messageValues(), numeri: els.numeri.value, pausa: Number(els.pausaSlider.value), scrittura: els.scritturaSel.value, test });
+  const r = await window.api.start({
+    messages: messageValues(), numeri: els.numeri.value, pausa: Number(els.pausaSlider.value),
+    scrittura: els.scritturaSel.value, test,
+    modalitaGruppi: els.modalitaGruppiSel.value, sheetEstrazione: els.sheetEstrazione.value,
+  });
   if (!r.ok) sysLog('error', r.error);
 }
 els.startBtn.addEventListener('click', () => start(false));
@@ -449,6 +465,9 @@ window.api.onWaitSheet(({ waiting }) => { els.waitSheetBox.hidden = !waiting; })
   renderPausa();
   els.scritturaSel.value = init.settings.scrittura || 'umano';
   renderScrittura();
+  els.modalitaGruppiSel.value = init.settings.modalitaGruppi || 'scrivi';
+  els.sheetEstrazione.value = init.settings.sheetEstrazione || '';
+  renderModalitaGruppi();
   fillBrowsers(init.settings.browserPath);
   renderMessages(init.settings.messages);
   renderStats();

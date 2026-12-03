@@ -9,8 +9,9 @@ gruppo WhatsApp, oppure il link di un Google Sheet. Il bot riconosce da solo il 
 riga:
 
 - **Numero** (con prefisso internazionale) → apre la chat e scrive su WhatsApp Web, come prima.
-- **Link di un gruppo** (`https://chat.whatsapp.com/...`) → apre direttamente quella chat di
-  gruppo e scrive lì.
+- **Link di un gruppo** (`https://chat.whatsapp.com/...`) → a seconda di cosa scegli nell'interruttore
+  "Per i gruppi" (vedi sotto), apre quella chat e scrive lì, oppure ne legge i partecipanti e li
+  scrive su un Google Sheet.
 - **Link di un Google Sheet** → il bot apre quel foglio e si **ferma**: seleziona con il mouse
   le celle con i numeri da contattare, poi premi **«Continua»** nella finestra del bot. Quando il
   messaggio parte, la cella si colora di verde o di giallo ocra (vedi più sotto), così puoi
@@ -18,10 +19,31 @@ riga:
 
 Le tre cose si possono mischiare liberamente nella stessa lista, nell'ordine che preferisci.
 
+### Per i gruppi: scrivere o estrarre i numeri
+
+Sopra la lista c'è un interruttore con due scelte, valido per **tutti** i gruppi della lista:
+
+- **Scrivi al gruppo** (il comportamento di sempre): apre il gruppo e scrive il messaggio.
+- **Estrai numeri su foglio Google**: per ogni gruppo il bot apre la scheda "Info gruppo", legge
+  l'elenco dei partecipanti e scrive, uno per riga, il numero (e il nome, se è un contatto già
+  salvato) su un Google Sheet a tua scelta. **Non manda nessun messaggio.** Per ogni gruppo il bot
+  si ferma e aspetta che tu indichi, con il mouse, la cella di partenza nel foglio dove scrivere;
+  premi **«Continua»** per farlo proseguire.
+
+Se un partecipante è già un contatto salvato in rubrica, WhatsApp mostra solo il suo nome e non il
+numero: il bot apre allora la scheda di quel contatto per leggere il numero vero, e lo scrive
+comunque, con il nome salvato nella colonna accanto. Per questo l'estrazione richiede qualche
+secondo in più per ogni contatto già salvato: è il tempo necessario per essere sicuri di avere
+sempre il numero, anche per chi è già in rubrica.
+
+Questa funzione è disponibile solo in questa versione (con i Google Sheet): le altre due versioni
+del bot (solo lista, e quella per Android) permettono comunque di scrivere ai gruppi, ma non di
+estrarne i partecipanti.
+
 ## Cosa serve
 
 - Windows 10 o 11 a 64 bit, oppure un Mac con chip Apple o Intel, con connessione internet
-- Un account Google con accesso al foglio, solo se usi righe con un link a un Google Sheet
+- Un account Google con accesso al foglio, solo se usi righe con un link a un Google Sheet, oppure se scegli di estrarre i numeri dei gruppi su un foglio
 - Il telefono con WhatsApp, serve solo per il QR la prima volta
 - Un browser tra Chrome, Edge, Opera, Vivaldi o Brave. Edge è già in Windows. **Firefox non è supportato.**
 
@@ -322,6 +344,9 @@ Lo trovi anche dentro il programma: il tasto tondo **?** in alto a destra, sotto
 | Un indicatore resta spento | Browser: non collegato. WhatsApp Web: manca il QR o la scheda non è aperta |
 | Nessuna riga valida da inviare nella lista | La lista è vuota, oppure tutte le righe sono doppioni o già fatte |
 | chat di gruppo non aperta (link non valido, o non sei membro del gruppo?) | Controlla che il link del gruppo sia corretto e che tu ne faccia già parte |
+| nessun foglio Google indicato per l'estrazione | Nel riquadro "Per i gruppi", con «Estrai numeri su foglio Google» selezionato, incolla il link del foglio dove scrivere |
+| cella di partenza non riconosciuta nel foglio | Quando il bot si ferma per l'estrazione, seleziona con il mouse **una singola cella** (non un'area, non righe o colonne intere) nel foglio, poi premi «Continua» |
+| non trovo il pannello "Info gruppo" | La pagina di WhatsApp Web potrebbe essere cambiata, oppure il gruppo non si è aperto bene: riprova, e se continua segnalamelo su Telegram |
 | Selezione non riconosciuta | Dentro il foglio aperto per una riga di tipo foglio, seleziona un'area di celle, non righe o colonne intere |
 | manca il prefisso internazionale | Il numero va scritto `+39 …` oppure `0039 …` |
 | chat non aperta | Il numero non risulta su WhatsApp. Controlla la riga indicata |

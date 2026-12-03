@@ -32,9 +32,14 @@ function loadSettings() {
       messages: Array.isArray(s.messages) && s.messages.length ? s.messages.slice(0, 9) : [''],
       tutorialVisto: !!s.tutorialVisto,
       betaTester: !!s.betaTester,
+      modalitaGruppi: s.modalitaGruppi === 'estrai' ? 'estrai' : 'scrivi',
+      sheetEstrazione: s.sheetEstrazione || '',
     };
   } catch {
-    return { numeri: '', browserPath: '', pausa: 25, scrittura: 'umano', messages: [''], tutorialVisto: false, betaTester: false };
+    return {
+      numeri: '', browserPath: '', pausa: 25, scrittura: 'umano', messages: [''],
+      tutorialVisto: false, betaTester: false, modalitaGruppi: 'scrivi', sheetEstrazione: '',
+    };
   }
 }
 function saveSettings(s) {
@@ -307,16 +312,20 @@ ipcMain.handle('browser:open', async (_e, { browserPath }) => {
   return { ok: true };
 });
 
-ipcMain.handle('run:start', async (_e, { messages, scrittura, numeri, pausa, test }) => {
+ipcMain.handle('run:start', async (_e, { messages, scrittura, numeri, pausa, test, modalitaGruppi, sheetEstrazione }) => {
   if (!bot) return { ok: false, error: 'Apri prima il browser.' };
   if (busy) return { ok: false, error: 'Operazione già in corso.' };
   const msgs = (messages || []).map((m) => String(m)).filter((m) => m.trim());
   if (!msgs.length) return { ok: false, error: 'Scrivi almeno un messaggio.' };
+  if (modalitaGruppi === 'estrai' && !/^https:\/\/docs\.google\.com\/spreadsheets\//i.test(String(sheetEstrazione || ''))) {
+    return { ok: false, error: 'Per estrarre i numeri dai gruppi indica il link del Google Sheet dove scriverli.' };
+  }
 
   busy = true;
   bot.clearStop();
   bot.setPausa(pausa);
   bot.setScrittura(scrittura);
+  bot.setModalitaGruppi(modalitaGruppi, sheetEstrazione);
   try {
     const st = await bot.status();
     if (!st.wa) { busy = false; return { ok: false, error: 'WhatsApp Web deve essere pronto (QR scansionato).' }; }

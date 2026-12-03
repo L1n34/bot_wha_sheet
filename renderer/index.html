@@ -36,6 +36,23 @@
         per farti selezionare le celle da inviare in quel foglio.
       </p>
 
+      <label class="lbl">Per i gruppi</label>
+      <div class="row">
+        <select id="modalitaGruppiSel">
+          <option value="scrivi">Scrivi un messaggio al gruppo</option>
+          <option value="estrai">Estrai i numeri dei partecipanti su un foglio Google</option>
+        </select>
+      </div>
+      <div id="sheetEstrazioneBox" hidden>
+        <label class="lbl" for="sheetEstrazione">Link del Google Sheet dove scrivere i partecipanti</label>
+        <input id="sheetEstrazione" class="testo" type="text" placeholder="https://docs.google.com/spreadsheets/d/...">
+        <p class="hint">
+          Per ogni gruppo della lista il bot si fermerà per farti scegliere la cella di
+          partenza in questo foglio, poi scriverà numero e nome (se è un contatto salvato)
+          di ogni partecipante, uno per riga. Non manda nessun messaggio ai gruppi.
+        </p>
+      </div>
+
       <label class="lbl" for="browserSel">Browser</label>
       <div class="row">
         <select id="browserSel"></select>
