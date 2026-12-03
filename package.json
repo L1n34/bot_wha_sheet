@@ -1,7 +1,7 @@
 {
   "name": "whatsapp-bot",
   "productName": "WhatsApp Bot",
-  "version": "2.1.0-beta.1",
+  "version": "2.1.1",
   "description": "Invio messaggi WhatsApp a numeri, gruppi e numeri da Google Sheet, da un'unica lista",
   "author": "WhatsApp Bot",
   "main": "main.js",
@@ -62,6 +62,6 @@
   },
   "repository": {
     "type": "git",
-    "url": "https://github.com/L1n34/bot_wha_sheet.git"
+    "url": "https://github.com/L1n34/bot_wha_udu.git"
   }
 }

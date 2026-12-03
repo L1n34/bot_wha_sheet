@@ -1,7 +1,7 @@
 'use strict';
 // Repository GitHub da cui controllare se esiste una versione piu' recente.
 // Formato: 'utente/nome-repository'.
-const REPO_GITHUB = 'L1n34/bot_wha_sheet';
+const REPO_GITHUB = 'L1n34/bot_wha_udu';
 const https = require('https');
 const { app, BrowserWindow, ipcMain, dialog, shell } = require('electron');
 const { spawn } = require('child_process');
